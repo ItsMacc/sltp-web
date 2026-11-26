@@ -646,14 +646,28 @@ async function storeFile(file: ManifestFile, track = true): Promise<void> {
       await writeWithSyncAccess(file.key, url, count);
     } catch {
       // Disk is full or the WebView refuses OPFS outright. Keep this one
-      // file in memory so the chart still opens; the next visit retries.
+      // file in memory so the chart still opens, and say so: a silent
+      // fallback looks like a healthy cache but is re-fetched every boot.
       const retry = await fetch(url, { cache: 'no-store' });
       if (!retry.ok) throw new Error(`Download failed (${retry.status}): ${file.key}`);
       const blob = await retry.blob();
       await putFileInMemory(file.key, blob);
       received = blob.size;
-      setStatus({ bytesLoaded: status.bytesLoaded + blob.size });
+      setStatus({
+        bytesLoaded: status.bytesLoaded + blob.size,
+        error: `This browser would not save ${file.key} to disk, so it will download again next visit.`,
+      });
     }
+  }
+  // A write can finish short: a truncated stream, or an edge serving a short
+  // body under a versioned URL. Presence is not freshness, so check the length
+  // that actually landed. A mismatch used to survive as a silent loop that
+  // deleted and re-fetched the same file on every reload.
+  const stored = await fileSize(file.key);
+  if (stored !== file.bytes) {
+    const message = `${file.key} is ${stored ?? 0} bytes on this device; the dataset publishes ${file.bytes}.`;
+    setStatus({ error: message });
+    throw new Error(`Incomplete write: ${message}`);
   }
   // Streams rarely report the manifest's exact byte count; reconcile so the
   // bar lands on 100% instead of hovering near it.
