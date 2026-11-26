@@ -2552,22 +2552,6 @@ body.site-header-hidden .learn-rail {
   line-height: 1.5;
 }
 
-.learn-workshop.is-live {
-  border-color: var(--accent);
-}
-
-.learn-workshop.is-live .learn-workshop-status {
-  color: var(--accent);
-}
-
-.learn-workshop.is-live p:last-of-type {
-  margin-bottom: var(--space-md);
-}
-
-.learn-workshop-open {
-  margin-top: var(--space-xs);
-}
-
 /* ---------- Bottom sheet ---------- */
 
 .learn-sheet-backdrop {

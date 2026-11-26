@@ -13,7 +13,6 @@ import { LevelQuiz } from './learn/Quiz';
 import { BadgesView } from './learn/BadgesView';
 import { GlossaryView } from './learn/GlossaryView';
 import { RewardDialog } from './learn/RewardDialog';
-import WorkshopRunner from './workshops/WorkshopRunner';
 import { useViewScroll, type LearnScrollMode } from './learn/useViewScroll';
 import type { EarnedBadge } from '../learn/useLearn';
 import './LearnPage.css';
@@ -25,8 +24,7 @@ type LearnRoute =
   | { kind: 'certificate'; levelId: string }
   | { kind: 'badges' }
   | { kind: 'glossary' }
-  | { kind: 'workshops' }
-  | { kind: 'workshop'; workshopId: string };
+  | { kind: 'workshops' };
 
 const LEARN_ROOT = '#/learn';
 
@@ -36,10 +34,7 @@ function parseRoute(hash: string, fallbackLevel: string): LearnRoute {
   if (!parts.length) return { kind: 'level', levelId: fallbackLevel };
   if (parts[0] === 'badges') return { kind: 'badges' };
   if (parts[0] === 'glossary') return { kind: 'glossary' };
-  if (parts[0] === 'workshops') {
-    if (parts[1] === 'execution-lab') return { kind: 'workshop', workshopId: parts[1] };
-    return { kind: 'workshops' };
-  }
+  if (parts[0] === 'workshops') return { kind: 'workshops' };
   const level = levelById(parts[0]);
   if (!level) return { kind: 'level', levelId: fallbackLevel };
   if (parts[1] === 'quiz') return { kind: 'quiz', levelId: level.id };
@@ -65,7 +60,7 @@ function routeKey(route: LearnRoute): string {
 
 function scrollMode(route: LearnRoute): LearnScrollMode {
   if (route.kind === 'level') return 'overview';
-  if (route.kind === 'badges' || route.kind === 'glossary' || route.kind === 'workshops' || route.kind === 'workshop') return 'top';
+  if (route.kind === 'badges' || route.kind === 'glossary' || route.kind === 'workshops') return 'top';
   return 'switcher';
 }
 
@@ -95,7 +90,7 @@ export default function LearnPage() {
     levelById(route.kind === 'level' || route.kind === 'lesson' || route.kind === 'quiz' || route.kind === 'certificate' ? route.levelId : learn.progress.lastLevel) ??
     LEVELS[0];
   const activeId =
-    route.kind === 'workshops' || route.kind === 'workshop'
+    route.kind === 'workshops'
       ? 'workshops'
       : route.kind === 'badges' || route.kind === 'glossary'
         ? ''
@@ -117,7 +112,7 @@ export default function LearnPage() {
 
   useEffect(() => {
     if (learn.loading) return;
-    if (route.kind === 'badges' || route.kind === 'glossary' || route.kind === 'workshops' || route.kind === 'workshop') return;
+    if (route.kind === 'badges' || route.kind === 'glossary' || route.kind === 'workshops') return;
     setLastLevel(currentLevel.id);
   }, [currentLevel.id, learn.loading, route.kind, setLastLevel]);
 
@@ -220,10 +215,6 @@ export default function LearnPage() {
     );
   }
 
-  if (route.kind === 'workshop') {
-    return <WorkshopRunner onClose={() => navigate('workshops')} />;
-  }
-
   const lesson =
     route.kind === 'lesson' ? lessonById(route.lessonId) : undefined;
   const lessonLevel = lesson ? levelForLesson(lesson.id) : undefined;
@@ -245,7 +236,7 @@ export default function LearnPage() {
   } else if (route.kind === 'glossary') {
     view = <GlossaryView onOpenLesson={openLesson} />;
   } else if (route.kind === 'workshops') {
-    view = <WorkshopsView onOpen={() => navigate('workshops/execution-lab')} />;
+    view = <WorkshopsView />;
   } else if (showLesson && lesson && lessonLevel) {
     const previous = learn.earlierLesson(lessonLevel, lesson.id);
     const next = learn.laterLesson(lessonLevel, lesson.id);
@@ -366,33 +357,22 @@ export default function LearnPage() {
   );
 }
 
-function WorkshopsView({ onOpen }: { onOpen: () => void }) {
+function WorkshopsView() {
   return (
     <div className="learn-view learn-view--wide">
       <p className="learn-kicker">Open tracks</p>
       <h1 className="learn-level-title">Workshops</h1>
       <p className="learn-lead">
-        Longer tracks for work that does not fit in a lesson. The execution lab is open. It takes
-        about twenty minutes and gives you a different stock every time.
+        Longer tracks for work that does not fit in a lesson. These are planned and not open yet.
       </p>
       <div className="learn-workshops">
-        {WORKSHOPS.map((workshop) => {
-          const open = workshop.status === 'live';
-          return (
-            <article className={`learn-workshop ${open ? 'is-live' : ''}`} key={workshop.id}>
-              <p className="learn-workshop-status">
-                {open ? `Workshop 01 · ${workshop.minutes ?? 20} min` : 'Planned'}
-              </p>
-              <h2>{workshop.title}</h2>
-              <p>{workshop.summary}</p>
-              {open && (
-                <button type="button" className="learn-primary-button learn-workshop-open" onClick={onOpen}>
-                  Open the lab
-                </button>
-              )}
-            </article>
-          );
-        })}
+        {WORKSHOPS.map((workshop) => (
+          <article className="learn-workshop" key={workshop.id}>
+            <p className="learn-workshop-status">Planned</p>
+            <h2>{workshop.title}</h2>
+            <p>{workshop.summary}</p>
+          </article>
+        ))}
       </div>
     </div>
   );
