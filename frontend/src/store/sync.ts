@@ -184,6 +184,27 @@ export interface Manifest {
   files: ManifestFile[];
 }
 
+/**
+ * The bucket's own version marker, a few bytes. Read before trusting a local
+ * copy: a repair (a tail trimmed, a bundle rewritten) is republished under a
+ * new version, and a cache that only compares itself against itself would
+ * keep the broken bytes until the horizon ran out.
+ *
+ * Null when the request fails, so an offline boot still answers from its own
+ * copy rather than throwing the cache away.
+ */
+export async function fetchPublishedVersion(): Promise<string | null> {
+  try {
+    const res = await fetch(`${DATA_BASE_URL}/META/version.txt`, {
+      cache: 'no-cache',
+    });
+    if (!res.ok) return null;
+    return (await res.text()).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 /** The published dataset version, e.g. "2026-11-11". A few bytes. */
 export async function fetchManifest(): Promise<Manifest> {
   // `no-cache` revalidates against the bucket's ETag: an unchanged manifest
@@ -191,7 +212,7 @@ export async function fetchManifest(): Promise<Manifest> {
   const res = await fetch(`${DATA_BASE_URL}/${MANIFEST_KEY}`, {
     cache: 'no-cache',
   });
-  if (!res.ok) throw new Error(`Manifest fetch failed (${res.status})`);
+  if (!res.ok) throw new Error(`Manifest fetch failed (${res.status}) from ${DATA_BASE_URL}`);
   const manifest = (await res.json()) as Manifest;
   if (!manifest?.version || !Array.isArray(manifest.files)) {
     throw new Error('Manifest had an unexpected shape');
@@ -496,11 +517,16 @@ export async function ensureManifest(): Promise<Manifest> {
       const stored = await readVersion();
       const local = await readLocalManifest();
       const horizon = currentUpdateHorizon();
+      // The local copy is only good while it is still what the bucket
+      // publishes. Its own version marker cannot tell us that: a repair
+      // edits the manifest in place, so the copy keeps looking self-consistent.
+      const published = local !== null ? await fetchPublishedVersion() : null;
       const fresh =
         local !== null &&
         stored === local.version &&
         !horizonDue(local, horizon) &&
-        manifestIsCurrentLayout(local);
+        manifestIsCurrentLayout(local) &&
+        (published === null || published === local.version);
       const manifest = fresh ? local : await fetchManifest();
       if (!fresh) await writeLocalManifest(manifest);
       manifestCache = manifest;
