@@ -49,7 +49,7 @@ import {
   isCurrencyChoice,
   type CurrencyChoice,
 } from '../../lib/currency';
-import { useMarketSyncStatus } from '../store';
+import { repairMarketData, useMarketSyncStatus } from '../store';
 import './SettingsPage.css';
 
 const EDITOR_FONT_SIZE_OPTIONS = Array.from({ length: 11 }, (_, i) => {
@@ -116,6 +116,13 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
   // What this browser is holding, shown beside the horizon it is checked on.
   // The sync status already carries both, so the page adds no query of its own.
   const marketSync = useMarketSyncStatus();
+  const [repairNote, setRepairNote] = useState<string | null>(null);
+  const handleRepairMarketData = () => {
+    setRepairNote('Market cache cleared. Downloads start again now; this page can stay open.');
+    void repairMarketData().catch((err) =>
+      setRepairNote(err instanceof Error ? err.message : 'Could not rebuild the market data cache.'),
+    );
+  };
 
   // Notifications & Alerts State
   const [tradeSignals, setTradeSignals] = useState(true);
@@ -802,6 +809,22 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
                     site-data screen can show more while it still holds copies from earlier
                     visits. Clearing this site&apos;s data resets both.
                   </span>
+                  <div className="st-settings-inline-actions">
+                    <Button variant="secondary" size="sm" onClick={handleRepairMarketData}>
+                      Repair market data
+                    </Button>
+                  </div>
+                  <span className="st-settings-hint">
+                    Deletes the downloaded market files in this browser and downloads them again
+                    (about 1.4 GB). Use it when a file keeps re-downloading or the file count never
+                    reaches its total. Your account, watchlist and projects are untouched, and you
+                    stay signed in.
+                  </span>
+                  {repairNote && (
+                    <span className="st-settings-hint is-caution" role="status">
+                      {repairNote}
+                    </span>
+                  )}
                 </div>
               </div>
             )}

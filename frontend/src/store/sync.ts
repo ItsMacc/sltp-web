@@ -144,6 +144,19 @@ export function useMarketSyncStatus(): SyncStatus {
 /** The bucket's public custom domain. R2 serves these keys directly. */
 export const DATA_BASE_URL = 'https://data.sltp-app.com';
 
+/**
+ * Bundles at or above this size are written through the worker's synchronous
+ * handle first on WebKit. createWritable() is the path that fails on a file
+ * this big, and each failure there costs a second full download.
+ */
+const SYNC_ACCESS_FIRST_BYTES = 48 * 1024 * 1024;
+
+/** WebKit — Safari and every browser on iOS — the engine WebKit path exists for. */
+function isWebKit(): boolean {
+  const agent = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+  return /AppleWebKit/.test(agent) && !/Chrome|Chromium|Edg|OPR|Android/.test(agent);
+}
+
 /** Small file naming which chunks exist and what data version they belong to. */
 export const MANIFEST_KEY = 'META/manifest.json';
 
@@ -619,21 +632,40 @@ async function storeFile(file: ManifestFile, track = true): Promise<void> {
   };
 
   try {
-    let res = await fetch(url, { cache: 'no-store' });
-    if (res.status === 404) {
-      // A daily update landed since this page booted: the pinned version is
-      // gone. Refreshing the manifest also refreshes the plan, so re-resolve
-      // this key from the new version instead of failing the download.
-      const fresh = await refreshManifest();
-      const entry = fresh.files.find((f) => f.key === file.key);
-      if (entry) file = entry;
-      url = await resolveFileUrl(file.key);
-      res = await fetch(url, { cache: 'no-store' });
+    // WebKit's createWritable() is the path that gives up on a large bundle,
+    // and every failure there costs a second full download through the
+    // worker. Safari's documented route for big writes is a worker's
+    // synchronous handle, so take it first there; every other browser keeps
+    // the streaming path it already handles well.
+    let stored = false;
+    if (file.bytes >= SYNC_ACCESS_FIRST_BYTES && isWebKit()) {
+      try {
+        await writeWithSyncAccess(file.key, url, count);
+        received = file.bytes;
+        stored = true;
+      } catch {
+        // No handle, or the write failed: fall through with a clean count.
+        setStatus({ bytesLoaded: Math.max(0, status.bytesLoaded - received) });
+        received = 0;
+      }
     }
-    if (!res.ok || !res.body) throw new Error(`Download failed (${res.status}): ${file.key}`);
-    // Written straight from the response into OPFS: buffering a 28MB chunk as
-    // a Blob is what iOS Safari reports as an out-of-memory `UnknownError`.
-    await putFileStream(file.key, res.body, count);
+    if (!stored) {
+      let res = await fetch(url, { cache: 'no-store' });
+      if (res.status === 404) {
+        // A daily update landed since this page booted: the pinned version is
+        // gone. Refreshing the manifest also refreshes the plan, so re-resolve
+        // this key from the new version instead of failing the download.
+        const fresh = await refreshManifest();
+        const entry = fresh.files.find((f) => f.key === file.key);
+        if (entry) file = entry;
+        url = await resolveFileUrl(file.key);
+        res = await fetch(url, { cache: 'no-store' });
+      }
+      if (!res.ok || !res.body) throw new Error(`Download failed (${res.status}): ${file.key}`);
+      // Written straight from the response into OPFS: buffering a 28MB chunk as
+      // a Blob is what iOS Safari reports as an out-of-memory `UnknownError`.
+      await putFileStream(file.key, res.body, count);
+    }
   } catch (error) {
     // A DOMException means the file system refused the write, not the network:
     // Safari's createWritable() gives up on large files with a generic
@@ -877,8 +909,7 @@ async function runBoot(): Promise<void> {
   const settledVersion = (): string => manifestCache?.version ?? manifest.version;
 
   if (needed.length === 0) {
-    await writeVersion(settledVersion());
-    setStatus({ phase: 'ready', olderDeferred: false });
+    await settleBoot(settledVersion(), false);
     return;
   }
 
@@ -894,7 +925,7 @@ async function runBoot(): Promise<void> {
   await writeVersion(settledVersion());
 
   if (later.length === 0) {
-    setStatus({ phase: 'ready', olderDeferred: false });
+    await settleBoot(settledVersion(), false);
     return;
   }
   if (isMetered()) {
@@ -903,8 +934,67 @@ async function runBoot(): Promise<void> {
   }
   setStatus({ phase: 'prefetch' });
   await fetchFiles(later);
-  await writeVersion(settledVersion());
-  setStatus({ phase: 'ready', olderDeferred: false });
+  await settleBoot(settledVersion(), false);
+}
+
+/**
+ * Ends a boot: stamps the version and, when a plan file never landed, says so
+ * instead of calling the cache ready. A file the browser would not store used
+ * to look like a healthy cache, and a backtest then answered from half a
+ * dataset: the missing 2023-2027 bundles turned three years into a straight
+ * line the curve jumped over, which reads as a fake one-day gain.
+ */
+async function settleBoot(version: string, olderDeferred: boolean): Promise<void> {
+  await writeVersion(version);
+  const plan = activePlan ?? [];
+  const missing = plan.filter((key) => !status.loadedFiles.includes(key));
+  if (missing.length > 0) {
+    setStatus({
+      phase: 'degraded',
+      olderDeferred,
+      error: `${missing.length} history file${missing.length === 1 ? '' : 's'} could not be stored: ${missing
+        .map((key) => key.split('/').slice(-2).join('/'))
+        .join(', ')}`,
+    });
+    return;
+  }
+  setStatus({ phase: 'ready', olderDeferred });
+}
+
+/**
+ * The plan bundles a run over this window needs that this device does not
+ * hold. The engine reads whatever bytes are on disk, so a hole is not an
+ * error to it; the page asks this before starting a run and refuses instead.
+ */
+export function missingFilesForRange(
+  start: string,
+  end?: string | null,
+): ManifestFile[] {
+  const manifest = manifestCache;
+  const plan = activePlan;
+  if (!manifest || !plan) return [];
+  return manifest.files.filter((file) => {
+    if (!plan.includes(file.key)) return false;
+    if (status.loadedFiles.includes(file.key)) return false;
+    if (!file.first_session || !file.last_session) return false;
+    if (file.last_session < start) return false;
+    if (end && file.first_session > end) return false;
+    return true;
+  });
+}
+
+/**
+ * Empties this browser's market cache and rebuilds it from the published
+ * version. The escape hatch for a cache left half-written by interrupted
+ * downloads: the only other one was clearing the site's data, which also
+ * signs the reader out.
+ */
+export async function repairMarketData(): Promise<void> {
+  await removeDir('MARKET_DATA');
+  await removeDir('BARS');
+  await deleteFile('version.txt');
+  await deleteFile('__version.txt');
+  await resyncMarketData();
 }
 
 /**

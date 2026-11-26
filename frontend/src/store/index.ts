@@ -18,6 +18,8 @@ export {
   getSyncStatus,
   getManifest,
   getActivePlan,
+  missingFilesForRange,
+  repairMarketData,
 } from './sync';
 export type { SyncPause, SyncPhase, SyncPlan, SyncStatus } from './sync';
 export {

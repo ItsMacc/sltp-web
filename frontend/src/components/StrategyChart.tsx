@@ -17,6 +17,7 @@ import {
   ENGINE_STRATEGIES,
   MOBILE_HISTORY_START,
   IS_MOBILE,
+  missingFilesForRange,
   runStrategy,
   useEngineStatus,
 } from '../store'
@@ -307,6 +308,24 @@ export default function StrategyChart({
     // begins at the earliest day it can actually read, not with an error.
     const start = MOBILE && startDate < MOBILE_HISTORY_START ? MOBILE_HISTORY_START : startDate
     if (start !== startDate) setStartDate(start)
+
+    // The engine reads whatever bundles this device holds and says nothing
+    // about a year it never saw, so a run over a hole would answer with a
+    // curve that skips it. Refuse and name the file still on its way.
+    const absent = missingFilesForRange(start, endDate || null)
+    if (absent.length > 0) {
+      const labels = absent
+        .map((file) =>
+          file.first_session && file.last_session
+            ? `${file.first_session.slice(0, 4)}\u2013${file.last_session.slice(0, 4)}`
+            : file.key.split('/').pop(),
+        )
+        .join(', ')
+      setInputError(
+        `Market data for ${labels} is not stored in this browser yet (${absent.length} file${absent.length === 1 ? '' : 's'} still downloading). Running now would skip ${absent.length === 1 ? 'that stretch' : 'those stretches'}, so the run is blocked.`,
+      )
+      return
+    }
 
     setInputError(null)
     // The run belongs to the module store, so leaving this page neither
