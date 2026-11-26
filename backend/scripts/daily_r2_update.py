@@ -180,15 +180,55 @@ def _last_session(manifest: dict, market: str) -> tuple[str, str | None]:
     tail = _entry(manifest, _tail_key(market))
     if tail is not None and tail.get("last_session"):
         return str(tail["last_session"]), _tail_key(market)
+    newest = _newest_block(manifest, market)
+    if newest is None:
+        raise RuntimeError(f"the manifest holds no bundles for {market}")
+    return str(newest["last_session"]), None
+
+
+def _newest_block(manifest: dict, market: str) -> dict | None:
+    """The closed bundle with the newest session, ignoring the tail."""
     blocks = [
         entry
         for entry in manifest["files"]
-        if entry["key"].startswith(f"{ROOT}/{market}/") and entry["key"].endswith(".bin")
+        if entry["key"].startswith(f"{ROOT}/{market}/")
+        and entry["key"].endswith(".bin")
+        and entry["key"] != _tail_key(market)
+        and entry.get("last_session")
     ]
     if not blocks:
-        raise RuntimeError(f"the manifest holds no bundles for {market}")
-    newest = max(blocks, key=lambda entry: str(entry.get("last_session") or ""))
-    return str(newest["last_session"]), None
+        return None
+    return max(blocks, key=lambda entry: str(entry["last_session"]))
+
+
+def _newest_block_last(manifest: dict, market: str) -> str | None:
+    block = _newest_block(manifest, market)
+    return str(block["last_session"]) if block is not None else None
+
+
+def _assert_no_overlaps(manifest: dict) -> None:
+    """Refuse to publish two bundles that cover the same session.
+
+    sltp treats an overlap as a correctness error because every bar in the
+    shared span would be stored twice, so the publisher must never create one.
+    """
+    for market in MARKETS:
+        bundles = [
+            entry
+            for entry in manifest["files"]
+            if entry["key"].startswith(f"{ROOT}/{market}/")
+            and entry["key"].endswith(".bin")
+            and entry.get("first_session")
+            and entry.get("last_session")
+        ]
+        bundles.sort(key=lambda entry: (entry["first_session"], entry["last_session"]))
+        for earlier, later in zip(bundles, bundles[1:]):
+            if later["first_session"] <= earlier["last_session"]:
+                first, last = later["first_session"], earlier["last_session"]
+                raise ValueError(
+                    f"{later['key']} and {earlier['key']} both cover {first}..{last}: "
+                    "those sessions would be stored twice"
+                )
 
 
 # -------- Freshness guard --------
@@ -316,6 +356,12 @@ def fold_year(year: int) -> int:
         _write(key, merged, block_entry)
         moved_any = True
 
+        # A fold can land sessions the tail also carries. The block now owns
+        # everything through its last session, so the tail keeps only what is
+        # strictly newer.
+        block_last_code = int(merged["Date"].max())
+        stay = stay[stay["Date"] > block_last_code].reset_index(drop=True)
+
         if stay.empty:
             # A tail cannot be empty, so the object and its entry go away until
             # the next session creates a new one.
@@ -358,6 +404,7 @@ def fold_completed_years() -> int:
 
 def _publish(manifest: dict, version: str) -> None:
     """Write the manifest and its version marker, and prove both took."""
+    _assert_no_overlaps(manifest)
     manifest["version"] = version
     manifest["updated"] = date.today().isoformat()
     manifest["files"].sort(key=lambda entry: entry["key"])
@@ -439,15 +486,45 @@ def _download(catalog: pd.DataFrame, market: str, start: str, end: str,
     return frames, action_frames, seen
 
 
+def _store_tail(manifest: dict, tail_key: str, frame: pd.DataFrame,
+                entry: dict | None) -> bool:
+    """Write a trimmed tail, or remove it when it no longer owns a session."""
+    if frame.empty:
+        if entry is None:
+            return False
+        manifest["files"] = [e for e in manifest["files"] if e["key"] != tail_key]
+        _s3("DELETE", tail_key)
+        print(f"removed {tail_key}: its block now holds every session it had",
+              flush=True)
+        return True
+    entry = entry or _ensure_entry(manifest, tail_key)
+    size = _write(tail_key, frame, entry)
+    print(f"rewrote {tail_key} ({size} bytes)", flush=True)
+    return True
+
+
 def update_market(manifest: dict, catalog: pd.DataFrame, market: str,
                   unanswered_out: dict[str, list[str]] | None = None) -> bool:
     """One market's nightly upsert. Returns True when it wrote new bars."""
     old_last, tail_key = _last_session(manifest, market)
+    block_last = _newest_block_last(manifest, market)
     tail_key = tail_key or _tail_key(market)
     tail_entry = _entry(manifest, tail_key)
+    tail_trimmed = False
     if tail_entry is not None and tail_key.endswith(f"/{TAIL_NAME}"):
         tail, header = _read(tail_key)
-        old_last = str(header["last_session"])
+        old_last = max(str(header["last_session"]), block_last or "")
+        if block_last is not None:
+            # The tail starts strictly after the newest block. A block rebuilt
+            # through the tail's dates would otherwise duplicate every session
+            # in the shared span, which sltp refuses to index.
+            cutoff = int(register(np.array([block_last]))[0])
+            trimmed = tail[tail["Date"] > cutoff].reset_index(drop=True)
+            if len(trimmed) != len(tail):
+                print(f"{market}: trimming tail rows through {block_last} "
+                      "that its block already holds", flush=True)
+                tail = trimmed
+                tail_trimmed = True
     else:
         tail = None
     print(f"{market}: newest session {old_last}, tail {'present' if tail is not None else 'new'}",
@@ -477,6 +554,8 @@ def update_market(manifest: dict, catalog: pd.DataFrame, market: str,
             print(f"{market}: {len(recent)} symbol(s) with no bars but a bar within "
                   f"{SUSPECT_MIN_STALE_DAYS} days — not suspects: {shown}", flush=True)
     if not frames:
+        if tail_trimmed:
+            return _store_tail(manifest, tail_key, tail, tail_entry)
         print(f"{market}: no new bars — R2 already current.", flush=True)
         return False
 
@@ -484,6 +563,8 @@ def update_market(manifest: dict, catalog: pd.DataFrame, market: str,
     new["Date"] = new["Date"].astype("int32")
     new_max = _code_to_date(int(new["Date"].max()))
     if new_max <= old_last:
+        if tail_trimmed:
+            return _store_tail(manifest, tail_key, tail, tail_entry)
         print(f"{market}: no sessions newer than {old_last} — nothing written.", flush=True)
         return False
 
@@ -493,7 +574,14 @@ def update_market(manifest: dict, catalog: pd.DataFrame, market: str,
               .drop_duplicates(subset=["Symbol", "Date"], keep="last")
               .sort_values(["Symbol", "Date"], kind="mergesort")
               .reset_index(drop=True))
+    if block_last is not None:
+        cutoff = int(register(np.array([block_last]))[0])
+        merged = merged[merged["Date"] > cutoff].reset_index(drop=True)
     merged["Date"] = merged["Date"].astype("int32")
+    if merged.empty:
+        print(f"{market}: no sessions newer than the block's {block_last} — "
+              "the tail holds nothing of its own.", flush=True)
+        return _store_tail(manifest, tail_key, merged, tail_entry)
     for column in ("Open", "High", "Low", "Close", "Volume"):
         merged[column] = merged[column].astype("float32")
     added = [stamp for stamp in sorted(new["Date"].map(_code_to_date).unique())
@@ -531,6 +619,40 @@ def update_market(manifest: dict, catalog: pd.DataFrame, market: str,
         entry["row_groups"] = pq.ParquetFile(io.BytesIO(blob)).num_row_groups
         print(f"{market}: actions {len(old)} -> {len(merged_actions)} rows", flush=True)
     return True
+
+
+def repair_tails() -> int:
+    """Trim any published tail back to sessions its block does not already hold."""
+    manifest = _manifest()
+    changed = False
+    for market in MARKETS:
+        tail_key = _tail_key(market)
+        entry = _entry(manifest, tail_key)
+        if entry is None:
+            print(f"{market}: no tail to repair", flush=True)
+            continue
+        block_last = _newest_block_last(manifest, market)
+        frame, header = _read(tail_key)
+        first, last = str(header["first_session"]), str(header["last_session"])
+        if block_last is None or first > block_last:
+            print(f"{market}: tail {first} -> {last} already starts after "
+                  f"the block's {block_last}", flush=True)
+            continue
+        cutoff = int(register(np.array([block_last]))[0])
+        trimmed = frame[frame["Date"] > cutoff].reset_index(drop=True)
+        kept = "empty" if trimmed.empty else (
+            f"{_code_to_date(int(trimmed['Date'].min()))} -> "
+            f"{_code_to_date(int(trimmed['Date'].max()))}")
+        print(f"{market}: tail {first} -> {last} overlaps block through "
+              f"{block_last}; keeping {kept}", flush=True)
+        if _store_tail(manifest, tail_key, trimmed, entry):
+            changed = True
+    if changed:
+        _publish(manifest, max(str(manifest.get("version", "")), date.today().isoformat()))
+        print("published the repaired manifest", flush=True)
+    else:
+        print("no tail overlapped a block; nothing written", flush=True)
+    return 0
 
 
 def main() -> int:
@@ -627,6 +749,12 @@ if __name__ == "__main__":
         from delist import strip_due
         try:
             sys.exit(strip_due(dry_run=DELIST_DRY_RUN))
+        except Exception:
+            _alert_admin()
+            raise
+    if "--repair-tails" in sys.argv:
+        try:
+            sys.exit(repair_tails())
         except Exception:
             _alert_admin()
             raise
