@@ -195,8 +195,10 @@ export interface Manifest {
  */
 export async function fetchPublishedVersion(): Promise<string | null> {
   try {
-    const res = await fetch(`${DATA_BASE_URL}/META/version.txt`, {
-      cache: 'no-cache',
+    // A unique URL every read: the marker is a few bytes and an edge that
+    // cached it must not be the reason a repaired dataset looks current.
+    const res = await fetch(`${DATA_BASE_URL}/META/version.txt?t=${Date.now()}`, {
+      cache: 'no-store',
     });
     if (!res.ok) return null;
     return (await res.text()).trim() || null;
@@ -207,10 +209,13 @@ export async function fetchPublishedVersion(): Promise<string | null> {
 
 /** The published dataset version, e.g. "2026-11-11". A few bytes. */
 export async function fetchManifest(): Promise<Manifest> {
-  // `no-cache` revalidates against the bucket's ETag: an unchanged manifest
-  // costs a 304, and a changed one is read in full. The object is tiny.
-  const res = await fetch(`${DATA_BASE_URL}/${MANIFEST_KEY}`, {
-    cache: 'no-cache',
+  // The manifest is rewritten in place, so its URL must not be cacheable: an
+  // edge holding the previous copy served a repaired dataset's manifest for
+  // hours, and every reload rebuilt a cache that overlapped itself. The
+  // unique query keeps the tiny read honest; the bundles below are versioned
+  // and stay cacheable.
+  const res = await fetch(`${DATA_BASE_URL}/${MANIFEST_KEY}?t=${Date.now()}`, {
+    cache: 'no-store',
   });
   if (!res.ok) throw new Error(`Manifest fetch failed (${res.status}) from ${DATA_BASE_URL}`);
   const manifest = (await res.json()) as Manifest;
