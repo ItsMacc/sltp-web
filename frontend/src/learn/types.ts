@@ -128,4 +128,6 @@ export interface Workshop {
   title: string;
   summary: string;
   status: 'planned' | 'draft' | 'live';
+  /** Estimated time to finish, for open workshops. */
+  minutes?: number;
 }

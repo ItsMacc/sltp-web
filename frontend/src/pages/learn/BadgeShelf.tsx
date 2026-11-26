@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 import * as Tooltip from '@radix-ui/react-tooltip';
-import { ChevronLeft, ChevronRight, LockKeyhole } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { ALL_LESSONS, LEVELS, lessonsOf } from '../../learn/curriculum';
 import type { Level, Lesson } from '../../learn/types';
 import { certificateIconFor, iconFor } from '../../learn/badges';
@@ -156,9 +156,7 @@ export function BadgeShelf({
           })}
           <div className="learn-shelf-group learn-shelf-group--workshops">
             <span className="learn-shelf-group-name">Workshops</span>
-            <span className="learn-shelf-lock">
-              <LockKeyhole size={14} aria-hidden="true" /> Planned
-            </span>
+            <span className="learn-shelf-lock">Open · 20 min</span>
           </div>
         </div>
         <button type="button" className="learn-shelf-arrow" aria-label="Scroll badges right" onClick={() => scroll(1)}>

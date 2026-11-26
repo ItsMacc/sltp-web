@@ -80,7 +80,7 @@ export function LevelSwitcher({
             onClick={() => onSelect('workshops')}
           >
             <span>Workshops</span>
-            <span className="learn-switcher-count">Planned</span>
+            <span className="learn-switcher-count">20 min</span>
           </button>
         </div>
         {onContinue && continueLabel && (

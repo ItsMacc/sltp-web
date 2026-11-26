@@ -1152,6 +1152,14 @@ const levelFour: Level = {
 export const LEVELS: Level[] = [levelOne, levelTwo, levelThree, levelFour];
 
 export const WORKSHOPS: Workshop[] = [
+  {
+    id: 'execution-lab',
+    title: 'Live execution and market psychology',
+    summary:
+      'Thirty sessions on a random real tape. Size the trade, place the order, watch the next day and see exactly what it made.',
+    status: 'live',
+    minutes: 20,
+  },
   { id: 'strategy-code', title: 'Reading and writing strategy code', summary: 'The SLTP strategy class, Python basics, and a first strategy.', status: 'planned' },
   { id: 'better-strategies', title: 'Writing better strategies', summary: 'Hypothesis discipline, robustness checks, walk-forward testing and combining strategies.', status: 'planned' },
   { id: 'statistics', title: 'Statistics for researchers', summary: 'Distributions, significance, multiple testing and bootstrapping.', status: 'planned' },
