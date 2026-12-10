@@ -1,9 +1,9 @@
 // DocsPage.tsx — The documentation site shell.
 //
 // Three columns on desktop: a collapsible group sidebar, one reading column, and
-// an "On this page" rail. Each page has its own route under #/docs/<slug>, so
-// links and back/forward work without a router or a server rewrite. The content
-// itself lives in src/docs/pages; this file only frames it.
+// an "On this page" rail. Each page has its own route under /docs/<slug>, so
+// links and back/forward work as real addresses. The content itself lives in
+// src/docs/pages; this file only frames it.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
@@ -21,6 +21,7 @@ import { DOCS_GROUPS, VERSION } from '../docs';
 import { groupOf, headingsOf, neighbours } from '../docs/types';
 import type { Block } from '../docs/types';
 import { applyTheme, saveUserTheme } from '../../lib/settings';
+import { ROUTE_EVENT, navigate } from '../routing';
 import './DocsPage.css';
 
 interface DocsPageProps {
@@ -28,7 +29,7 @@ interface DocsPageProps {
   userId?: string | null;
 }
 
-const ROUTE_PREFIX = '#/docs/';
+const ROUTE_PREFIX = '/docs/';
 const FIRST_PAGE = 'introduction';
 const REPO = 'https://github.com/ItsMacc/SLTP/blob/main/';
 
@@ -44,11 +45,12 @@ type PaletteHit = {
 /* ---------- Route ---------- */
 
 function readRoute(): { slug: string; anchor: string | null } {
-  const raw = window.location.hash.startsWith(ROUTE_PREFIX)
-    ? window.location.hash.slice(ROUTE_PREFIX.length)
-    : '';
-  const [slug, anchor] = raw.split('#');
-  return { slug: slug ?? '', anchor: anchor || null };
+  const path = window.location.pathname;
+  const raw = path.startsWith(ROUTE_PREFIX) ? path.slice(ROUTE_PREFIX.length) : '';
+  // The page is the path; the anchor after it stays in the hash.
+  const slug = raw.replace(/\/+$/, '');
+  const anchor = window.location.hash.replace(/^#/, '') || null;
+  return { slug, anchor };
 }
 
 /* ---------- Search index ---------- */
@@ -206,11 +208,11 @@ export default function DocsPage({ userId }: DocsPageProps) {
     setNavOpen(false);
     setPaletteOpen(false);
     const target = `${ROUTE_PREFIX}${nextSlug}${nextAnchor ? `#${nextAnchor}` : ''}`;
-    if (window.location.hash === target) {
+    if (`${window.location.pathname}${window.location.hash}` === target) {
       setAnchor(nextAnchor ?? null);
       return;
     }
-    window.location.hash = target.replace(/^#/, '');
+    navigate(target);
   }, []);
 
   useEffect(() => {
@@ -231,8 +233,12 @@ export default function DocsPage({ userId }: DocsPageProps) {
     };
 
     sync();
-    window.addEventListener('hashchange', sync);
-    return () => window.removeEventListener('hashchange', sync);
+    window.addEventListener('popstate', sync);
+    window.addEventListener(ROUTE_EVENT, sync);
+    return () => {
+      window.removeEventListener('popstate', sync);
+      window.removeEventListener(ROUTE_EVENT, sync);
+    };
   }, []);
 
   // Keep the current page visible in the rail without moving the window.

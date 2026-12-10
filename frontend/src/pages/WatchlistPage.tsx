@@ -67,12 +67,10 @@ function SyncStatusBlock() {
       <h2 className="watch-offer-title">Market data</h2>
       <p className="watch-offer-text">
         {busy
-          ? 'Downloading market history into this browser… Charts already work — older years fill in behind them.'
+          ? 'Downloading the files this page needs… Charts already work — the rest fills in behind them.'
           : sync.olderDeferred
-            ? 'Recent history is cached in this browser. The rest waits for an unmetered connection.'
-            : sync.plan === 'full'
-              ? 'Full history is cached in this browser. Charts open instantly.'
-              : 'Recent history is cached in this browser. Charts open instantly.'}
+            ? 'Charts read this browser first, then the published archive. Older years download only when a chart or a backtest asks for them.'
+            : 'Full history is stored in this browser. Charts and backtests need no download.'}
       </p>
       {busy && (
         <div className="watch-sync-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
@@ -81,7 +79,7 @@ function SyncStatusBlock() {
       )}
       {!busy && sync.olderDeferred && (
         <Button variant="secondary" size="md" onClick={() => { void prefetchOlder(); }}>
-          Download full history now
+          Store full history on this device
         </Button>
       )}
     </div>

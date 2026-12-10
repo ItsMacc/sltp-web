@@ -149,7 +149,11 @@ def _write(key: str, frame: pd.DataFrame, entry: dict) -> int:
     blob = build_flat_bundle(frame)
     decoded, header = read_flat_bytes(blob)
     assert len(decoded) == len(frame), (key, len(decoded), len(frame))
-    _s3("PUT", key, blob)
+    # The tail is rewritten in place every night, so an edge copy of it goes
+    # stale while the manifest it belongs to moves on. Bars in a closed block
+    # never change, so only the tail asks for no caching.
+    headers = {"Cache-Control": "no-store"} if key.endswith(f"/{TAIL_NAME}") else None
+    _s3("PUT", key, blob, headers=headers)
     _stamp(entry, blob, header)
     return len(blob)
 
@@ -408,8 +412,12 @@ def _publish(manifest: dict, version: str) -> None:
     manifest["version"] = version
     manifest["updated"] = date.today().isoformat()
     manifest["files"].sort(key=lambda entry: entry["key"])
-    _s3("PUT", MANIFEST_KEY, json.dumps(manifest, indent=1).encode())
-    _s3("PUT", VERSION_KEY, f"{version}\n".encode())
+    # The manifest and the version marker are rewritten in place, so neither
+    # may be cached: an edge that holds the previous copy reports an old
+    # version, and a client that reads it never sees the repair or the new bars.
+    meta = {"Cache-Control": "no-store"}
+    _s3("PUT", MANIFEST_KEY, json.dumps(manifest, indent=1).encode(), headers=meta)
+    _s3("PUT", VERSION_KEY, f"{version}\n".encode(), headers=meta)
     verify = json.loads(_s3("GET", MANIFEST_KEY).decode())
     text = _s3("GET", VERSION_KEY).decode().strip()
     assert verify["version"] == version == text, (verify["version"], version, text)
@@ -621,6 +629,25 @@ def update_market(manifest: dict, catalog: pd.DataFrame, market: str,
     return True
 
 
+def _next_version(current: str) -> str:
+    """A version strictly newer than the one published now.
+
+    A repair on a day whose date is already the version must still move the
+    marker. Browsers and the CLI decide from the version string, so rewriting
+    the manifest under the same one leaves their cached bytes in place and the
+    overlap keeps failing every run.
+    """
+    today = date.today().isoformat()
+    base, _, suffix = current.partition("-r")
+    if current < today:
+        return today
+    try:
+        attempt = int(suffix) + 1 if suffix else 1
+    except ValueError:
+        attempt = 1
+    return f"{base or today}-r{attempt}"
+
+
 def repair_tails() -> int:
     """Trim any published tail back to sessions its block does not already hold."""
     manifest = _manifest()
@@ -648,8 +675,9 @@ def repair_tails() -> int:
         if _store_tail(manifest, tail_key, trimmed, entry):
             changed = True
     if changed:
-        _publish(manifest, max(str(manifest.get("version", "")), date.today().isoformat()))
-        print("published the repaired manifest", flush=True)
+        version = _next_version(str(manifest.get("version", "")))
+        _publish(manifest, version)
+        print(f"published the repaired manifest as version {version}", flush=True)
     else:
         print("no tail overlapped a block; nothing written", flush=True)
     return 0

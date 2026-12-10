@@ -21,7 +21,6 @@ import {
   ensureManifest,
   FX_KEY,
   getActivePlan,
-  getChunkFile,
   getManifest,
   keysForRange,
   newestFirst,
@@ -29,6 +28,30 @@ import {
 import { getFile } from './opfs';
 import { readTickerSidecar, writeTickerSidecar } from './sidecar';
 import { callWorker } from './pool';
+import { readFlatBars, readFlatQuotes } from './flat';
+import { bundleSource } from './remoteBars';
+
+/**
+ * One ticker's rows from the best source this device has. A stored bundle is
+ * read from disk; a bundle this device never downloaded is read out of the
+ * published file by Range, one ticker at a time, so a chart never waits for a
+ * 210MB download. A local file whose length disagrees with the manifest is
+ * treated as missing: a half-written bundle must not answer a chart.
+ */
+async function readSymbolRows(key: string, symbol: string): Promise<Bar[]> {
+  const entry = getManifest()?.files.find((file) => file.key === key);
+  const local = await getFile(key);
+  if (local && (!entry || local.size === entry.bytes)) {
+    try {
+      const data = await runWorker({ kind: 'bars', file: local, symbol });
+      return data.rows ?? [];
+    } catch {
+      // A bundle the worker refuses is answered from the published one.
+    }
+  }
+  const { rows } = await readFlatBars(await bundleSource(key), symbol);
+  return rows;
+}
 
 export interface QueryPerf {
   fileBytes: number;
@@ -113,9 +136,7 @@ export async function queryFile(
             return cached;
           }
         }
-        const file = await getChunkFile(key);
-        const data = await runWorker({ kind: 'bars', file, symbol });
-        const rows = data.rows ?? [];
+        const rows = await readSymbolRows(key, symbol);
         rows.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
         rememberSeries(cacheKey, rows);
         if (version) await writeTickerSidecar(version, key, symbol, rows);
@@ -190,9 +211,20 @@ async function queryFileQuotes(
   let inflight = quotesInflight.get(inflightKey);
   if (!inflight) {
     inflight = (async () => {
-      const file = await getChunkFile(key);
-      const data = await runWorker({ kind: 'quotes', file, symbols: missing });
-      const fresh = data.quotes ?? {};
+      const entry = getManifest()?.files.find((file) => file.key === key);
+      const local = await getFile(key);
+      let fresh: Record<string, FileQuote> = {};
+      if (local && (!entry || local.size === entry.bytes)) {
+        try {
+          const data = await runWorker({ kind: 'quotes', file: local, symbols: missing });
+          fresh = data.quotes ?? {};
+        } catch {
+          fresh = {};
+        }
+      } else {
+        const data = await readFlatQuotes(await bundleSource(key), missing);
+        fresh = data.quotes;
+      }
       for (const symbol of missing) {
         rememberFileQuote(`${version}|${key}|${symbol}`, fresh[symbol] ?? null);
       }

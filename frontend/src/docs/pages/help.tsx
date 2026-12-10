@@ -135,7 +135,7 @@ export const HELP: DocGroup = {
         },
         {
           kind: 'p',
-          text: <>What you may still see: a slow first visit, because the full archive is about 1.4GB and a cold browser has none of it. Charts paint the newest bundles first and older years fill in behind them, and the bytes that do arrive stay in this browser until you clear them.</>,
+          text: <>What you may still see: a first visit reads only a small index, about 16MB. A chart then reads its ticker&apos;s rows straight out of the published bundle, so it never downloads the 210MB file they sit in. A backtest stores only the years its dates cover, and those stay in this browser until you clear them.</>,
         },
         {
           kind: 'p',
@@ -209,7 +209,7 @@ export const HELP: DocGroup = {
         {
           kind: 'ul',
           items: [
-            <><strong>No more gateway.</strong> The browser used to fetch every file through a small Worker with a monthly read allowance, and a busy month could pause downloads until that allowance reset. It now reads the same public archive the Python engine reads, so there is no allowance left to run out of. What is left is speed: a first visit still pulls the archive, about 1.4GB in all, newest five years first.</>,
+            <><strong>No more gateway.</strong> The browser used to fetch every file through a small Worker with a monthly read allowance, and a busy month could pause downloads until that allowance reset. It now reads the same public archive the Python engine reads, so there is no allowance left to run out of. A first visit also no longer pulls the whole archive: it reads a small index, every chart asks only for its own ticker&apos;s rows, and a backtest downloads only the years it covers.</>,
             <><strong>International listings.</strong> Roughly 7,400 companies outside the US are searchable now, from the NSE and the LSE to Tokyo and Toronto. Each one carries its exchange, its country and its quote currency, so a quote opens in the currency it trades in. A button beside the price converts it to yours at the day&apos;s rate, and the chart follows.</>,
             <><strong>A currency setting.</strong> Settings has a new control, Converted price currency. It starts on Auto, which reads your region and falls back to USD, and you can pin any of eleven currencies instead.</>,
             <><strong>Five-year files.</strong> Bars ship as five-year bundles, so 1998 to 2002 is one file. The next bundle is 2028-2032, and it arrives as a new file with no app update. A nightly refresh now rewrites a small tail rather than a whole year.</>,

@@ -44,9 +44,12 @@ import {
   DOCS_PREFIX,
   LEARN_PREFIX,
   LEARN_ROOT,
-  hashForLegal,
-  hashForTab,
-  isKnownHash,
+  ROUTE_EVENT,
+  adoptHashAddress,
+  isKnownPath,
+  navigate,
+  pathForLegal,
+  pathForTab,
   readLocation,
 } from './routing';
 import './index.css';
@@ -80,9 +83,11 @@ const AUTH_TITLES = {
   signup: 'Create an account — SLTP',
 };
 
-/* The address bar is the source of truth: #/research, #/lab, #/docs/<slug>,
-   #/legal/privacy. A reload, a shared link and the Back button all land on the
-   page they name instead of dropping the visitor on Home. */
+/* The address bar is the source of truth: /research, /lab, /docs/<slug>,
+   /legal/privacy. A reload, a shared link and the Back button all land on the
+   page they name instead of dropping the visitor on Home. An old "#/..."
+   address is rewritten to its path before it is read. */
+adoptHashAddress();
 const initialRoute = readLocation();
 
 export default function App() {
@@ -175,14 +180,17 @@ export default function App() {
     return () => window.removeEventListener('sltp:open-signin', open);
   }, []);
 
-  // A visit to "/" gets a real address (#/home), so history entries are never
-  // bare and Back always has a page to return to.
+  // A visit to "/" or to a path we do not serve gets a real address (/home),
+  // so history entries are never bare and Back always has a page to return to.
   useEffect(() => {
-    if (!window.location.hash || !isKnownHash(window.location.hash)) {
-      history.replaceState(null, '', hashForTab(initialRoute.tab));
-    }
-    window.addEventListener('hashchange', syncFromLocation);
-    return () => window.removeEventListener('hashchange', syncFromLocation);
+    if (!isKnownPath()) navigate(pathForTab(initialRoute.tab), true);
+    const apply = () => syncFromLocation();
+    window.addEventListener('popstate', apply);
+    window.addEventListener(ROUTE_EVENT, apply);
+    return () => {
+      window.removeEventListener('popstate', apply);
+      window.removeEventListener(ROUTE_EVENT, apply);
+    };
   }, [syncFromLocation]);
 
   // The session check decides whether a deep link needs the sign-in card.
@@ -313,7 +321,7 @@ export default function App() {
     setSigningOut(true);
     try {
       syncsRef.current.clear();
-      history.replaceState(null, '', hashForTab('home'));
+      navigate(pathForTab('home'), true);
       setActiveTab('home');
       setUser(null);
       sessionUserIdRef.current = null;
@@ -348,38 +356,38 @@ export default function App() {
     // did instead of resuming a strategy nobody asked for this time.
     if (tab !== 'research') setResearchStrategy(null);
 
-    // Docs keeps its current page in the hash; asking for "docs" must not drop
+    // Docs keeps its current page in the path; asking for "docs" must not drop
     // it back to the introduction.
-    if (tab === 'docs' && window.location.hash.startsWith(DOCS_PREFIX)) {
+    if (tab === 'docs' && window.location.pathname.startsWith(DOCS_PREFIX)) {
       syncFromLocation();
       return;
     }
 
-    // Learn keeps the current level, lesson or reference view in the hash.
+    // Learn keeps the current level, lesson or reference view in the path.
     if (
       tab === 'learn' &&
-      (window.location.hash === LEARN_ROOT || window.location.hash.startsWith(LEARN_PREFIX))
+      (window.location.pathname === LEARN_ROOT || window.location.pathname.startsWith(LEARN_PREFIX))
     ) {
       syncFromLocation();
       return;
     }
 
     setLegalPage(null);
-    const target = hashForTab(tab);
-    if (window.location.hash === target) {
+    const target = pathForTab(tab);
+    if (window.location.pathname === target) {
       syncFromLocation();
       return;
     }
-    window.location.hash = target.slice(1);
+    navigate(target);
   };
 
   /** Legal pages are addresses too, so Back leaves one the way it left a tab. */
   const openLegalPage = (page: LegalPageKind) => {
     legalReturnRef.current = activeTab;
     setAuthMode(null);
-    const target = hashForLegal(page);
-    if (window.location.hash === target) setLegalPage(page);
-    else window.location.hash = target.slice(1);
+    const target = pathForLegal(page);
+    if (window.location.pathname === target) setLegalPage(page);
+    else navigate(target);
   };
 
   useEffect(() => {

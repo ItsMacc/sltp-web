@@ -15,6 +15,7 @@ import { GlossaryView } from './learn/GlossaryView';
 import { RewardDialog } from './learn/RewardDialog';
 import { useViewScroll, type LearnScrollMode } from './learn/useViewScroll';
 import type { EarnedBadge } from '../learn/useLearn';
+import { LEARN_ROOT, ROUTE_EVENT, navigate as pushPath } from '../routing';
 import './LearnPage.css';
 
 type LearnRoute =
@@ -26,10 +27,8 @@ type LearnRoute =
   | { kind: 'glossary' }
   | { kind: 'workshops' };
 
-const LEARN_ROOT = '#/learn';
-
-function parseRoute(hash: string, fallbackLevel: string): LearnRoute {
-  const raw = hash.replace(/^#\/learn\/?/, '').split('?')[0];
+function parseRoute(path: string, fallbackLevel: string): LearnRoute {
+  const raw = path.replace(/^\/learn\/?/, '').split('?')[0];
   const parts = raw.split('/').filter(Boolean);
   if (!parts.length) return { kind: 'level', levelId: fallbackLevel };
   if (parts[0] === 'badges') return { kind: 'badges' };
@@ -66,7 +65,7 @@ function scrollMode(route: LearnRoute): LearnScrollMode {
 
 export default function LearnPage() {
   const learn = useLearn();
-  const [hash, setHash] = useState(() => window.location.hash);
+  const [path, setPath] = useState(() => window.location.pathname);
   const [pulseId, setPulseId] = useState<string | null>(null);
   const [shelfFocus, setShelfFocus] = useState<{ levelId: string; nonce: number } | null>(null);
   const [reward, setReward] = useState<{ badge: EarnedBadge; level: Level } | null>(null);
@@ -76,16 +75,20 @@ export default function LearnPage() {
   const pulseTimer = useRef<number | null>(null);
 
   useEffect(() => {
-    const sync = () => setHash(window.location.hash);
-    window.addEventListener('hashchange', sync);
-    return () => window.removeEventListener('hashchange', sync);
+    const sync = () => setPath(window.location.pathname);
+    window.addEventListener('popstate', sync);
+    window.addEventListener(ROUTE_EVENT, sync);
+    return () => {
+      window.removeEventListener('popstate', sync);
+      window.removeEventListener(ROUTE_EVENT, sync);
+    };
   }, []);
 
   useEffect(() => () => {
     if (pulseTimer.current) window.clearTimeout(pulseTimer.current);
   }, []);
 
-  const route = parseRoute(hash, learn.progress.lastLevel || 'beginner');
+  const route = parseRoute(path, learn.progress.lastLevel || 'beginner');
   const currentLevel =
     levelById(route.kind === 'level' || route.kind === 'lesson' || route.kind === 'quiz' || route.kind === 'certificate' ? route.levelId : learn.progress.lastLevel) ??
     LEVELS[0];
@@ -116,13 +119,13 @@ export default function LearnPage() {
     setLastLevel(currentLevel.id);
   }, [currentLevel.id, learn.loading, route.kind, setLastLevel]);
 
-  const navigate = useCallback((path: string) => {
-    const target = path ? `${LEARN_ROOT}/${path}` : LEARN_ROOT;
-    if (window.location.hash === target) {
-      setHash(target);
+  const navigate = useCallback((next: string) => {
+    const target = next ? `${LEARN_ROOT}/${next}` : LEARN_ROOT;
+    if (window.location.pathname === target) {
+      setPath(target);
       return;
     }
-    window.location.hash = target;
+    pushPath(target);
   }, []);
 
   const openLevel = useCallback(

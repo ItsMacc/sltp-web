@@ -263,7 +263,7 @@ function Heading({ level, id, text, slug }: { level: 2 | 3; id: string; text: st
   return (
     <Tag id={id} className={level === 2 ? 'docs-h2' : 'docs-h3'}>
       {text}
-      <a className="docs-anchor" href={`#/docs/${slug}#${id}`} aria-label={`Link to ${text}`}>
+      <a className="docs-anchor" href={`/docs/${slug}#${id}`} aria-label={`Link to ${text}`}>
         #
       </a>
     </Tag>

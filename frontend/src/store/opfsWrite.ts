@@ -9,6 +9,7 @@ interface Reply {
   kind: 'progress' | 'done' | 'unsupported' | 'error';
   bytes?: number;
   message?: string;
+  name?: string;
 }
 
 interface Pending {
@@ -38,7 +39,9 @@ function ensureWorker(): Worker | null {
       pending.delete(id);
       if (kind === 'done') job.resolve();
       else if (kind === 'unsupported') job.reject(new Error('no sync access handle'));
-      else job.reject(new Error(event.data.message ?? 'OPFS write failed'));
+      else if (event.data.name === 'QuotaExceededError') {
+        job.reject(new DOMException(event.data.message ?? 'Storage is full', 'QuotaExceededError'));
+      } else job.reject(new Error(event.data.message ?? 'OPFS write failed'));
     };
     worker.onerror = () => {
       for (const job of pending.values()) job.reject(new Error('OPFS writer crashed'));

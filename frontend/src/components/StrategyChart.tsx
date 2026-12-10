@@ -17,6 +17,7 @@ import {
   ENGINE_STRATEGIES,
   MOBILE_HISTORY_START,
   IS_MOBILE,
+  ensureFilesForRange,
   missingFilesForRange,
   runStrategy,
   useEngineStatus,
@@ -293,6 +294,8 @@ export default function StrategyChart({
     setRunJob({ error: null })
   }, [])
 
+  const [preparing, setPreparing] = useState(false)
+
   const handleRunCalculation = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!startDate) {
@@ -309,9 +312,26 @@ export default function StrategyChart({
     const start = MOBILE && startDate < MOBILE_HISTORY_START ? MOBILE_HISTORY_START : startDate
     if (start !== startDate) setStartDate(start)
 
+    // A run needs whole bundles on disk, and this browser gets them only for
+    // the dates it asks for. Fetch them here, where the page can say what it
+    // is doing, instead of refusing a run because a background download this
+    // browser no longer starts has not finished.
+    setInputError(null)
+    setPreparing(true)
+    try {
+      await ensureFilesForRange(start, endDate || null)
+    } catch (err) {
+      setPreparing(false)
+      setInputError(
+        err instanceof Error ? err.message : 'Market data for this range could not be downloaded.',
+      )
+      return
+    }
+    setPreparing(false)
+
     // The engine reads whatever bundles this device holds and says nothing
     // about a year it never saw, so a run over a hole would answer with a
-    // curve that skips it. Refuse and name the file still on its way.
+    // curve that skips it. Refuse and name the file that never landed.
     const absent = missingFilesForRange(start, endDate || null)
     if (absent.length > 0) {
       const labels = absent
@@ -322,12 +342,11 @@ export default function StrategyChart({
         )
         .join(', ')
       setInputError(
-        `Market data for ${labels} is not stored in this browser yet (${absent.length} file${absent.length === 1 ? '' : 's'} still downloading). Running now would skip ${absent.length === 1 ? 'that stretch' : 'those stretches'}, so the run is blocked.`,
+        `Market data for ${labels} could not be downloaded (${absent.length} file${absent.length === 1 ? '' : 's'}). Running now would skip ${absent.length === 1 ? 'that stretch' : 'those stretches'}, so the run is blocked. Check the connection and try again.`,
       )
       return
     }
 
-    setInputError(null)
     // The run belongs to the module store, so leaving this page neither
     // cancels it nor forgets it.
     startRunJob(selectedStrategy, start, endDate)
@@ -531,8 +550,13 @@ export default function StrategyChart({
                 placeholder="Select end date"
               />
 
-              <Button type="submit" variant="primary" size="md" disabled={loading || strategiesLoading}>
-                {loading ? 'Running…' : 'Run backtest'}
+              <Button
+                type="submit"
+                variant="primary"
+                size="md"
+                disabled={loading || preparing || strategiesLoading}
+              >
+                {preparing ? 'Preparing data…' : loading ? 'Running…' : 'Run backtest'}
               </Button>
             </form>
           </div>

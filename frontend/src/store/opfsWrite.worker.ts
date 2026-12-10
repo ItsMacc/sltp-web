@@ -26,7 +26,9 @@ type Reply =
   | { id: number; kind: 'progress'; bytes: number }
   | { id: number; kind: 'done' }
   | { id: number; kind: 'unsupported' }
-  | { id: number; kind: 'error'; message: string };
+  // `name` keeps a full disk distinguishable from a failed write: the caller
+  // reports the first as "free some space" and never retries it.
+  | { id: number; kind: 'error'; message: string; name?: string };
 
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<Job>) => void) | null;
@@ -90,6 +92,7 @@ async function write({ id, url, path }: Job): Promise<void> {
       id,
       kind: 'error',
       message: error instanceof Error ? error.message : 'OPFS write failed',
+      name: error instanceof DOMException ? error.name : undefined,
     });
   }
 }

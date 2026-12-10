@@ -30,9 +30,11 @@
 // chunk plan reads the span out of the name and never depends on a fixed
 // chunk size. That is what lets 2028-2032 arrive without a code change.
 //
-// Cost model, measured Nov 2026: the full archive is ~1.4GB; the two newest
-// bundles plus the sidecars (what a chart needs first) are ~373MB. Every file
-// downloads once per data version and is read from disk afterwards.
+// Cost model, measured Dec 2026: the full archive is ~1.4GB, so a first visit
+// no longer fetches it. Boot stores only the small index files (~16MB). A chart
+// reads its ticker's rows out of a published bundle with Range requests
+// (remoteBars.ts), and a backtest calls ensureFilesForRange to store just the
+// bundles its dates overlap. Stored files are read from disk afterwards.
 
 import { useSyncExternalStore } from 'react';
 import {
@@ -331,11 +333,6 @@ function isBarKey(key: string): boolean {
   return key.startsWith(DAILY_PREFIX) && key.endsWith('.bin');
 }
 
-/** True for the small metadata files that ride along with the plan. */
-function isSidecarKey(key: string): boolean {
-  return key === CATALOG_KEY || key === FX_KEY || key.endsWith(`/${ACTIONS_NAME}`);
-}
-
 /**
  * The chunk keys this browser plans to hold, newest first. Phones keep the
  * recent tail plus every year file that reaches their five-calendar-year
@@ -440,16 +437,6 @@ export function newestFirst(keys: string[]): string[] {
     if (ma !== mb) return ma - mb;
     return a < b ? -1 : 1;
   });
-}
-
-function isMetered(): boolean {
-  const conn = (
-    navigator as Navigator & {
-      connection?: { saveData?: boolean; type?: string };
-    }
-  ).connection;
-  if (!conn) return false;
-  return conn.saveData === true || conn.type === 'cellular';
 }
 
 let manifestCache: Manifest | null = null;
@@ -562,18 +549,23 @@ export async function ensureManifest(): Promise<Manifest> {
   return manifestPromise;
 }
 
-/** The files a chart needs first: the newest bundle of each market, so an
-    international name paints as soon as a US one does. Always inside the
-    plan — on a phone those bundles ARE the whole plan. */
-function priorityKeys(plan: string[]): string[] {
-  const ordered = newestFirst(plan.filter((key) => chunkRange(key) !== null));
-  const priority: string[] = [];
-  for (const market of ['US', 'INTERNATIONAL'] as BarMarket[]) {
-    const newest = ordered.find((key) => marketOf(key) === market);
-    if (newest) priority.push(newest);
-  }
-  if (priority.length === 0) return plan.slice(0, 1);
-  return priority;
+/**
+ * The small files every visit needs: the ticker catalog, the FX table, each
+ * market's actions and the recent tails. Together they are about 16MB, and
+ * they make search, quotes and the newest sessions work at once.
+ *
+ * Bar bundles are deliberately not here. A chart reads its own ticker's run
+ * out of the published bundle with Range requests, and a run downloads only
+ * the bundles its dates overlap. Pre-fetching them here meant every first
+ * visit pulled up to 1.4GB, which is what gave up on phones and small laptops.
+ */
+function headKeys(files: ManifestFile[]): string[] {
+  const head: string[] = [];
+  const names = new Set(files.map((file) => file.key));
+  for (const key of [CATALOG_KEY, FX_KEY]) if (names.has(key)) head.push(key);
+  for (const key of names) if (key.endsWith(`/${ACTIONS_NAME}`)) head.push(key);
+  head.push(...newestFirst(barKeys(files).filter((key) => chunkRange(key) === null)));
+  return head;
 }
 
 /** Three downloads at a time. The plan used to fetch one file after another,
@@ -599,11 +591,40 @@ async function withDownloadLane<T>(job: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Attempts for one file. Two is enough to ride out a dropped connection and
+    still refuses to pull a whole bundle a third time on a bad link. */
+const DOWNLOAD_ATTEMPTS = 2;
+const DOWNLOAD_RETRY_MS = [1500];
+
+/**
+ * The browser refused the write for want of space. This is not a network
+ * problem: retrying downloads the same bytes again and fails in the same
+ * place, so it is reported as itself and never retried.
+ */
+class StorageFullError extends Error {
+  constructor(key: string) {
+    super(
+      `This browser has no room left to store ${key.split('/').slice(-2).join('/')}. Free some space (or clear this site's data), then try again.`,
+    );
+    this.name = 'StorageFullError';
+  }
+}
+
+/** True for the DOMException a full disk or quota raises. */
+function isQuotaError(error: unknown): boolean {
+  return (
+    error instanceof DOMException &&
+    (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED')
+  );
+}
+
 /**
  * Downloads one file into OPFS, streaming progress into the status.
- * Concurrent callers (background prefetch + an open chart) share the same
- * download instead of fetching the same bytes twice, and at most two
- * different files are in flight at once.
+ * Concurrent callers (a run's fetch + an open chart) share the same download
+ * instead of fetching the same bytes twice, and the lane limiter below keeps
+ * the number of concurrent streams bounded. A failed attempt drops its partial
+ * bytes and tries once more before the file is called a failure — a phone that
+ * loses a request at 80% used to start the whole bundle again by hand.
  */
 async function downloadFile(file: ManifestFile, track = true): Promise<void> {
   const existing = inflight.get(file.key);
@@ -611,7 +632,28 @@ async function downloadFile(file: ManifestFile, track = true): Promise<void> {
     await existing;
     return;
   }
-  const run = withDownloadLane(() => storeFile(file, track)).finally(() => {
+  const run = withDownloadLane(async () => {
+    let lastError: unknown = null;
+    for (let attempt = 1; attempt <= DOWNLOAD_ATTEMPTS; attempt += 1) {
+      try {
+        await storeFile(file, track);
+        return;
+      } catch (error) {
+        lastError = error;
+        // Whatever landed is short of the manifest's count; the next attempt
+        // must start from nothing rather than append to a broken file.
+        if ((await fileSize(file.key)) !== null) await deleteFile(file.key);
+        // A full disk fails in the same place every time; stop here and say
+        // so instead of pulling the file again for nothing.
+        if (error instanceof StorageFullError) break;
+        const wait = DOWNLOAD_RETRY_MS[attempt - 1];
+        if (attempt < DOWNLOAD_ATTEMPTS && wait) {
+          await new Promise((resolve) => setTimeout(resolve, wait));
+        }
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error(`Could not download ${file.key}`);
+  }).finally(() => {
     inflight.delete(file.key);
   });
   inflight.set(file.key, run);
@@ -626,8 +668,13 @@ async function downloadFile(file: ManifestFile, track = true): Promise<void> {
 async function storeFile(file: ManifestFile, track = true): Promise<void> {
   let url = await resolveFileUrl(file.key);
   let received = 0;
+  // Every byte this file adds to the progress total goes through here, so a
+  // failed attempt can take back exactly its own share and leave the other
+  // downloads' progress alone.
+  let added = 0;
   const count = (bytes: number): void => {
     received += bytes;
+    added += bytes;
     setStatus({ bytesLoaded: status.bytesLoaded + bytes });
   };
 
@@ -645,7 +692,8 @@ async function storeFile(file: ManifestFile, track = true): Promise<void> {
         stored = true;
       } catch {
         // No handle, or the write failed: fall through with a clean count.
-        setStatus({ bytesLoaded: Math.max(0, status.bytesLoaded - received) });
+        setStatus({ bytesLoaded: Math.max(0, status.bytesLoaded - added) });
+        added = 0;
         received = 0;
       }
     }
@@ -667,24 +715,31 @@ async function storeFile(file: ManifestFile, track = true): Promise<void> {
       await putFileStream(file.key, res.body, count);
     }
   } catch (error) {
-    // A DOMException means the file system refused the write, not the network:
-    // Safari's createWritable() gives up on large files with a generic
-    // `UnknownError`. Retry once through a worker's synchronous handle, the
-    // OPFS path WebKit is reliable about. A 401 or an aborted fetch is real.
+    // A full browser is not a write path problem: report it as itself, so the
+    // page can say "free some space" instead of looping on the same bytes.
+    if (isQuotaError(error)) throw new StorageFullError(file.key);
+    // Any other DOMException means the file system refused the write, not the
+    // network: Safari's createWritable() gives up on large files with a
+    // generic `UnknownError`. Retry once through a worker's synchronous
+    // handle, the OPFS path WebKit is reliable about. A 401 or an aborted
+    // fetch is real.
     if (!(error instanceof DOMException)) throw error;
-    setStatus({ bytesLoaded: Math.max(0, status.bytesLoaded - received) });
+    setStatus({ bytesLoaded: Math.max(0, status.bytesLoaded - added) });
+    added = 0;
     received = 0;
     try {
       await writeWithSyncAccess(file.key, url, count);
-    } catch {
-      // Disk is full or the WebView refuses OPFS outright. Keep this one
-      // file in memory so the chart still opens, and say so: a silent
-      // fallback looks like a healthy cache but is re-fetched every boot.
+    } catch (writeError) {
+      if (isQuotaError(writeError)) throw new StorageFullError(file.key);
+      // The WebView refuses OPFS outright. Keep this one file in memory so the
+      // chart still opens, and say so: a silent fallback looks like a healthy
+      // cache but is re-fetched every visit.
       const retry = await fetch(url, { cache: 'no-store' });
       if (!retry.ok) throw new Error(`Download failed (${retry.status}): ${file.key}`);
       const blob = await retry.blob();
       await putFileInMemory(file.key, blob);
       received = blob.size;
+      added = 0;
       setStatus({
         bytesLoaded: status.bytesLoaded + blob.size,
         error: `This browser would not save ${file.key} to disk, so it will download again next visit.`,
@@ -698,7 +753,8 @@ async function storeFile(file: ManifestFile, track = true): Promise<void> {
   const stored = await fileSize(file.key);
   if (stored !== file.bytes) {
     const message = `${file.key} is ${stored ?? 0} bytes on this device; the dataset publishes ${file.bytes}.`;
-    setStatus({ error: message });
+    setStatus({ bytesLoaded: Math.max(0, status.bytesLoaded - added), error: message });
+    added = 0;
     throw new Error(`Incomplete write: ${message}`);
   }
   // Streams rarely report the manifest's exact byte count; reconcile so the
@@ -726,7 +782,7 @@ function noteDownloaded(file: ManifestFile): void {
  * concurrent streams bounded. One failure does not stop the rest: the first
  * message is reported and the boot continues with what it could fetch.
  */
-async function fetchFiles(files: ManifestFile[]): Promise<void> {
+async function fetchFiles(files: ManifestFile[]): Promise<string[]> {
   const failures: string[] = [];
   await Promise.all(
     files.map(async (file) => {
@@ -744,6 +800,7 @@ async function fetchFiles(files: ManifestFile[]): Promise<void> {
     }),
   );
   if (failures.length > 0) setStatus({ error: failures[0]! });
+  return failures;
 }
 
 /**
@@ -882,14 +939,15 @@ async function runBoot(): Promise<void> {
   for (const key of present) counted.add(key);
   setStatus({ loadedFiles: newestFirst(present), bytesLoaded: presentBytes });
 
-  // What is left to fetch, in paint order: the tail and the current era (all a
-  // chart needs), then the two sidecars (search and dividends), then the older
-  // eras newest first. Sizes were reconciled above, so this list is the work.
-  const priority = priorityKeys(planList);
-  const sidecars = manifest.files.filter((f) => isSidecarKey(f.key)).map((f) => f.key);
+  // Only the small head is fetched at boot: catalog, FX, actions and the
+  // recent tails, about 16MB. Bar bundles are no longer fetched here — a chart
+  // Range-reads its ticker out of the published bundle, and a run downloads
+  // just the bundles its dates overlap. The old boot pulled every plan bundle
+  // (up to 1.4GB) and that is what stopped after two files on phones and small
+  // laptops, where the storage or the connection gave out first.
   const wanted = new Set<string>();
   const needed: ManifestFile[] = [];
-  for (const key of [...priority, ...sidecars, ...planList]) {
+  for (const key of headKeys(manifest.files)) {
     if (wanted.has(key)) continue;
     wanted.add(key);
     const entry = manifest.files.find((f) => f.key === key);
@@ -907,58 +965,109 @@ async function runBoot(): Promise<void> {
   // A 404 mid-download refreshes the manifest, so the version to stamp is the
   // one the cache holds now, not the one this boot started with.
   const settledVersion = (): string => manifestCache?.version ?? manifest.version;
+  // Bundles are fetched on demand now, so a plan that is not fully on disk is
+  // the normal state, not a failure. The UI says older years arrive when a
+  // chart or a run asks for them.
+  const olderDeferred = planList.some((key) => !status.loadedFiles.includes(key));
 
   if (needed.length === 0) {
-    await settleBoot(settledVersion(), false);
+    await settleBoot(settledVersion(), olderDeferred, []);
     return;
   }
-
-  // The head of the plan is the newest bundle of each market plus the
-  // sidecars, so a chart paints on the first visit. Cellular still stops
-  // after the head and waits for a tap.
-  const head = priority.length + sidecars.length;
-  const first = needed.slice(0, head);
-  const later = needed.slice(head);
 
   setStatus({ phase: 'priority' });
-  await fetchFiles(first);
+  const failed = await fetchFiles(needed);
   await writeVersion(settledVersion());
-
-  if (later.length === 0) {
-    await settleBoot(settledVersion(), false);
-    return;
-  }
-  if (isMetered()) {
-    setStatus({ phase: 'ready', olderDeferred: true });
-    return;
-  }
-  setStatus({ phase: 'prefetch' });
-  await fetchFiles(later);
-  await settleBoot(settledVersion(), false);
+  await settleBoot(settledVersion(), olderDeferred, failed);
 }
 
 /**
- * Ends a boot: stamps the version and, when a plan file never landed, says so
- * instead of calling the cache ready. A file the browser would not store used
- * to look like a healthy cache, and a backtest then answered from half a
- * dataset: the missing 2023-2027 bundles turned three years into a straight
- * line the curve jumped over, which reads as a fake one-day gain.
+ * Ends a boot: stamps the version. Only a head file that failed makes the
+ * cache degraded — the catalog and FX table are what search and quotes read,
+ * and without them those pages have nothing sensible to say. A bundle that is
+ * not stored yet is normal now and is not an error; it is fetched on demand.
  */
-async function settleBoot(version: string, olderDeferred: boolean): Promise<void> {
+async function settleBoot(
+  version: string,
+  olderDeferred: boolean,
+  failed: string[],
+): Promise<void> {
   await writeVersion(version);
-  const plan = activePlan ?? [];
-  const missing = plan.filter((key) => !status.loadedFiles.includes(key));
-  if (missing.length > 0) {
+  if (failed.length > 0) {
     setStatus({
       phase: 'degraded',
       olderDeferred,
-      error: `${missing.length} history file${missing.length === 1 ? '' : 's'} could not be stored: ${missing
+      error: `${failed.length} market file${failed.length === 1 ? '' : 's'} could not be downloaded: ${failed
         .map((key) => key.split('/').slice(-2).join('/'))
         .join(', ')}`,
     });
     return;
   }
-  setStatus({ phase: 'ready', olderDeferred });
+  setStatus({ phase: 'ready', olderDeferred, error: null });
+}
+
+/** Free bytes this browser will let this origin add, or null when unknown. */
+async function freeStorageBytes(): Promise<number | null> {
+  try {
+    const estimate = await navigator.storage?.estimate?.();
+    if (typeof estimate?.quota === 'number' && typeof estimate.usage === 'number') {
+      return Math.max(0, estimate.quota - estimate.usage);
+    }
+  } catch {
+    // A browser that will not estimate is not a reason to refuse.
+  }
+  return null;
+}
+
+function megabytes(bytes: number): string {
+  return bytes >= 1_000_000_000
+    ? `${(bytes / 1_000_000_000).toFixed(1)} GB`
+    : `${Math.round(bytes / 1_000_000)} MB`;
+}
+
+/** Refuses a download the browser cannot keep, before the first byte moves. */
+async function assertRoomFor(entries: ManifestFile[]): Promise<void> {
+  const need = entries.reduce((sum, entry) => sum + entry.bytes, 0);
+  const free = await freeStorageBytes();
+  if (free !== null && free < need) {
+    throw new Error(
+      `This browser allows about ${megabytes(free)} more for this site, and that download needs ${megabytes(need)}. Free some space or use a shorter date range.`,
+    );
+  }
+}
+
+/**
+ * Stores the plan bundles that overlap [start, end]. Called before a backtest,
+ * so a run reads whole files from disk and never trades over a year it cannot
+ * see. Returns the entries that are still missing (a failed download), so the
+ * page can refuse the run with a reason instead of producing a curve with a
+ * gap in it.
+ */
+export async function ensureFilesForRange(
+  start: string,
+  end?: string | null,
+): Promise<ManifestFile[]> {
+  const manifest = await ensureManifest();
+  const plan = activePlan ?? [];
+  const entries = manifest.files.filter((file) => {
+    if (!isBarKey(file.key) || !plan.includes(file.key)) return false;
+    if (!file.first_session || !file.last_session) return false;
+    if (file.last_session < start) return false;
+    if (end && file.first_session > end) return false;
+    return true;
+  });
+  const missing: ManifestFile[] = [];
+  for (const entry of entries) {
+    if ((await fileSize(entry.key)) !== entry.bytes) missing.push(entry);
+  }
+  if (missing.length === 0) return [];
+  await assertRoomFor(missing);
+  for (const entry of missing) countBytes(entry);
+  setStatus({ phase: 'prefetch' });
+  const failed = await fetchFiles(missing);
+  const olderDeferred = (activePlan ?? []).some((key) => !status.loadedFiles.includes(key));
+  setStatus({ phase: 'ready', error: failed[0] ?? null, olderDeferred });
+  return missing.filter((entry) => !status.loadedFiles.includes(entry.key));
 }
 
 /**
@@ -1016,10 +1125,13 @@ export async function prefetchOlder(): Promise<void> {
   const entries = remaining
     .map((key) => manifest.files.find((f) => f.key === key))
     .filter((entry): entry is ManifestFile => entry !== undefined);
-  for (const entry of entries) countBytes(entry);
   try {
-    await fetchFiles(entries);
-    setStatus({ phase: 'ready' });
+    // A full-history tap on a phone-sized disk would fail halfway through and
+    // leave little usable; say so before the first byte instead.
+    await assertRoomFor(entries);
+    for (const entry of entries) countBytes(entry);
+    const failed = await fetchFiles(entries);
+    setStatus({ phase: 'ready', error: failed[0] ?? null });
   } catch (err) {
     setStatus({
       phase: 'ready',
@@ -1108,6 +1220,9 @@ export async function applyDataPlan(years: DataPlanYears): Promise<void> {
   if (status.phase === 'error') {
     throw new Error(status.error ?? 'Market data could not be prepared.');
   }
+  // The boot only stores the small head now, so the window the reader just
+  // chose is downloaded here, where the dialog already promised the size.
+  await prefetchOlder();
 }
 
 /** Whether this page has already run the boot once. */

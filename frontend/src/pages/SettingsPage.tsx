@@ -748,9 +748,10 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
                         </span>
                       </div>
                       <span className="st-settings-hint">
-                        Desktops are built to store the full 28-year plan and to run it
-                        efficiently, so there is no reason to drop to a cheaper one. The phone
-                        plan is chosen on the phone.
+                        A desktop does not download the whole archive on the first visit. A
+                        chart reads just its ticker&apos;s rows from the published archive, and a
+                        backtest downloads only the years its dates cover. To keep all 28 years
+                        on disk, use <strong>Store full history</strong> on the Watchlist page.
                       </span>
                     </div>
                   )}
@@ -792,7 +793,7 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
                   <span className="st-settings-hint">
                     {marketSync.totalFiles === 0
                       ? 'Nothing has been downloaded yet. The first visit fills this in the background.'
-                      : `${marketSync.loadedFiles.length} of ${marketSync.totalFiles} history files are stored here (${marketSync.plan === 'full' ? 'full history' : 'recent years only'}), about ${Math.round(marketSync.bytesLoaded / 1_000_000)} MB. Dataset date: ${marketSync.datasetDate ?? marketSync.version ?? 'unknown'}.`}
+                      : `${marketSync.loadedFiles.length} of ${marketSync.totalFiles} history files are stored here (${marketSync.plan === 'full' ? 'full-history plan' : 'recent-years plan'}; a chart reads the published archive and a backtest stores the years it uses), about ${Math.round(marketSync.bytesLoaded / 1_000_000)} MB. Dataset date: ${marketSync.datasetDate ?? marketSync.version ?? 'unknown'}.`}
                   </span>
                   {marketSync.error && (
                     <span className="st-settings-hint is-caution" role="status">
@@ -815,10 +816,11 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
                     </Button>
                   </div>
                   <span className="st-settings-hint">
-                    Deletes the downloaded market files in this browser and downloads them again
-                    (about 1.4 GB). Use it when a file keeps re-downloading or the file count never
-                    reaches its total. Your account, watchlist and projects are untouched, and you
-                    stay signed in.
+                    Deletes the market files stored in this browser and fetches the small index
+                    files again (about 16 MB). Charts still read the published archive, and a
+                    backtest downloads the years it uses. Use it when a file keeps re-downloading
+                    or a chart shows a gap. Your account, watchlist and projects are untouched,
+                    and you stay signed in.
                   </span>
                   {repairNote && (
                     <span className="st-settings-hint is-caution" role="status">

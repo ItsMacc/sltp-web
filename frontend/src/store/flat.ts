@@ -42,14 +42,25 @@ interface ParsedFlat {
   rows: number;
 }
 
+/**
+ * The bytes this reader needs from a bundle: a local `File`, or a remote
+ * bundle whose `slice()` fetches the range it names over HTTP. Both answer the
+ * same two calls, so a chart on a cold cache reads one ticker's run out of a
+ * 210MB file without ever holding the file.
+ */
+export interface ByteSource {
+  readonly size: number;
+  slice(start: number, end?: number): { arrayBuffer(): Promise<ArrayBuffer> };
+}
+
 /** Headers parsed this session, so a range switch does not re-read one. */
-const headerCache = new WeakMap<Blob, Promise<ParsedFlat>>();
+const headerCache = new WeakMap<ByteSource, Promise<ParsedFlat>>();
 
 function dayToISO(day: number): string {
   return new Date(day * DAY_MS).toISOString().slice(0, 10);
 }
 
-async function parseFlat(file: Blob): Promise<ParsedFlat> {
+async function parseFlat(file: ByteSource): Promise<ParsedFlat> {
   const cached = headerCache.get(file);
   if (cached) return cached;
   const run = (async (): Promise<ParsedFlat> => {
@@ -83,7 +94,7 @@ async function parseFlat(file: Blob): Promise<ParsedFlat> {
 
 /** One column's run for `count` rows starting at the symbol's first row. */
 async function readRun(
-  file: Blob,
+  file: ByteSource,
   at: number,
   count: number,
   Ctor: typeof Uint16Array | typeof Float32Array,
@@ -94,7 +105,7 @@ async function readRun(
 }
 
 /** True when the file's first eight bytes are the flat magic. */
-export async function isFlatFile(file: Blob): Promise<boolean> {
+export async function isFlatFile(file: ByteSource): Promise<boolean> {
   if (file.size < 8) return false;
   const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
   return new TextDecoder().decode(head) === MAGIC;
@@ -102,7 +113,7 @@ export async function isFlatFile(file: Blob): Promise<boolean> {
 
 /** Full series for one symbol, straight out of its run in the flat file. */
 export async function readFlatBars(
-  file: Blob,
+  file: ByteSource,
   symbol: string,
 ): Promise<{ rows: WorkerRow[]; perf: QueryPerf }> {
   const t0 = performance.now();
@@ -148,7 +159,7 @@ export async function readFlatBars(
 
 /** Last two sessions for the requested symbols, from each symbol's run. */
 export async function readFlatQuotes(
-  file: Blob,
+  file: ByteSource,
   symbols: string[],
 ): Promise<{ quotes: Record<string, WorkerQuote>; perf: QueryPerf }> {
   const out: Record<string, WorkerQuote> = {};

@@ -20,7 +20,7 @@ import Select from '../ui/Select';
 import ConfirmDeleteDialog from '../ui/ConfirmDeleteDialog';
 import SuccessToast from '../ui/SuccessToast';
 import { LoaderScreen } from '../ui/Loader';
-import { hashForLabWorkspace, labWorkspaceIdFromHash } from '../routing';
+import { ROUTE_EVENT, labWorkspaceIdFromPath, navigate, pathForLabWorkspace } from '../routing';
 import './LabPage.css';
 
 const LabEditorPage = lazy(() => import('./LabEditorPage'));
@@ -194,9 +194,9 @@ interface LabPageProps {
 
 export default function LabPage({ onNavigate }: LabPageProps) {
   const queryClient = useQueryClient();
-  // The address owns which workspace is open: #/lab/<workspace-id> opens it
+  // The address owns which workspace is open: /lab/<workspace-id> opens it
   // directly, and Back returns to the workspace list instead of leaving Lab.
-  const [urlWorkspaceId, setUrlWorkspaceId] = useState<string | null>(() => labWorkspaceIdFromHash());
+  const [urlWorkspaceId, setUrlWorkspaceId] = useState<string | null>(() => labWorkspaceIdFromPath());
   const [wizard, setWizard] = useState<{
     open: boolean;
     mode: LabCreateMode;
@@ -227,9 +227,13 @@ export default function LabPage({ onNavigate }: LabPageProps) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
-    const onHash = () => setUrlWorkspaceId(labWorkspaceIdFromHash());
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
+    const onMove = () => setUrlWorkspaceId(labWorkspaceIdFromPath());
+    window.addEventListener('popstate', onMove);
+    window.addEventListener(ROUTE_EVENT, onMove);
+    return () => {
+      window.removeEventListener('popstate', onMove);
+      window.removeEventListener(ROUTE_EVENT, onMove);
+    };
   }, []);
 
   // Press "/" anywhere (outside inputs) to focus search.
@@ -311,7 +315,7 @@ export default function LabPage({ onNavigate }: LabPageProps) {
 
   const openWorkspace = (workspace: LabWorkspace) => {
     if (!workspace.project_id) return;
-    window.location.hash = hashForLabWorkspace(workspace.id).slice(1);
+    navigate(pathForLabWorkspace(workspace.id));
     setUrlWorkspaceId(workspace.id);
   };
 
@@ -343,8 +347,8 @@ export default function LabPage({ onNavigate }: LabPageProps) {
   /* Docs keeps its current page in the hash, so setting it before switching
      tabs is what opens a specific page rather than the first one. */
   const goToDocs = (slug?: string) => {
-    if (slug) window.location.hash = `#/docs/${slug}`;
-    onNavigate?.('docs');
+    if (slug) navigate(`/docs/${slug}`);
+    else onNavigate?.('docs');
   };
 
   // The wizard adds a strategy file to an existing workspace, or creates a
@@ -426,7 +430,7 @@ export default function LabPage({ onNavigate }: LabPageProps) {
       <div className="lab-opening lab-opening-missing">
         <p className="lab-ws-state-title">That workspace is not in this account.</p>
         <p>It may have been deleted, or the link belongs to someone else.</p>
-        <Button variant="secondary" size="sm" onClick={() => { window.location.hash = '#/lab'; }}>
+        <Button variant="secondary" size="sm" onClick={() => { navigate('/lab'); }}>
           Back to workspaces
         </Button>
       </div>
@@ -447,7 +451,7 @@ export default function LabPage({ onNavigate }: LabPageProps) {
           project={{ id: openTarget.project_id, name: openTarget.name, created_at: openTarget.created_at }}
           workspaceName={openTarget.name}
           onBack={() => {
-            window.location.hash = '#/lab';
+            navigate('/lab');
             setUrlWorkspaceId(null);
             void loadWorkspaces();
           }}
