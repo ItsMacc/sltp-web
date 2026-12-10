@@ -6,11 +6,11 @@
 // back; these helpers convert them once, when the run starts.
 
 import { readStoredUserSettings } from '../../lib/settings';
-import { IS_MOBILE, MOBILE_HISTORY_START } from '../store/device';
+import { getPlanFloor } from '../store/sync';
 
 const STORAGE_KEY = 'sltp.lab.runSettings';
 
-/** First day of the dataset a desktop holds. */
+/** First day of the published dataset, the floor of the Full archive plan. */
 const HISTORY_START = '1998-01-01';
 
 export interface LabRunSettings {
@@ -122,13 +122,11 @@ export function saveLabRunSettings(settings: LabRunSettings): void {
 }
 
 /**
- * The first day a run can read on this device.
- *
- * A phone holds its plan's window, so a run may not start before the January
- * that window begins. A desktop holds the whole dataset, which starts in 1998.
+ * The first day a run can read on this device: the plan's floor once the
+ * manifest has landed, else the oldest day the dataset can hold.
  */
 export function earliestRunStart(): string {
-  return IS_MOBILE ? MOBILE_HISTORY_START : HISTORY_START;
+  return getPlanFloor() ?? HISTORY_START;
 }
 
 /** Today, as the ISO day the pickers and the engine both use. */

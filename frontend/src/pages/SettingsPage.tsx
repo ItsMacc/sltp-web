@@ -15,7 +15,7 @@ import SuccessToast from '../ui/SuccessToast';
 import ConfirmDeleteDialog from '../ui/ConfirmDeleteDialog';
 import { SUPPORT_EMAIL } from '../data/contact';
 import { readStorageReport, type StorageReport } from '../store/storageReport';
-import { DATA_PLAN_YEARS, IS_MOBILE, type DataPlanYears } from '../store/device';
+import { PLAN_LABEL, type DataPlan } from '../store/plan';
 import DataPlanDialog from '../components/DataPlanDialog';
 import { Check, Copy, KeyRound, Trash2 } from 'lucide-react';
 import { listApiKeys, createApiKey, revokeApiKey, type ApiKeySummary } from '../../lib/api';
@@ -111,7 +111,7 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
   /** The currency the converted-price button converts to. */
   const [priceCurrency, setPriceCurrency] = useState<CurrencyChoice>('auto');
   /** A plan the reader picked but has not confirmed yet. */
-  const [pendingPlan, setPendingPlan] = useState<DataPlanYears | null>(null);
+  const [pendingPlan, setPendingPlan] = useState<DataPlan | null>(null);
 
   // What this browser is holding, shown beside the horizon it is checked on.
   // The sync status already carries both, so the page adds no query of its own.
@@ -722,39 +722,32 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
 
                 <div className="st-settings-field">
                   <label className="st-settings-label">Market data plan</label>
-                  {IS_MOBILE ? (
-                    <div className="st-settings-plan">
-                      <RadioGroup
-                        name="dataPlan"
-                        value={String(DATA_PLAN_YEARS)}
-                        onChange={(val) => setPendingPlan(Number(val) === 10 ? 10 : 5)}
-                        options={[
-                          { label: '5 years', value: '5' },
-                          { label: '10 years', value: '10' },
-                        ]}
-                      />
-                      <span className="st-settings-hint">
-                        How much market history this device keeps. Your account is not affected
-                        and your laptop keeps its own plan.
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="st-settings-plan">
-                      <div className="st-settings-plan-locked" aria-disabled="true">
-                        <span className="st-settings-plan-radio" aria-hidden="true" />
-                        <span className="st-settings-plan-title">
-                          Full data plan
-                          <span className="st-settings-plan-badge">Desktop</span>
-                        </span>
-                      </div>
-                      <span className="st-settings-hint">
-                        A desktop does not download the whole archive on the first visit. A
-                        chart reads just its ticker&apos;s rows from the published archive, and a
-                        backtest downloads only the years its dates cover. To keep all 28 years
-                        on disk, use <strong>Store full history</strong> on the Watchlist page.
-                      </span>
-                    </div>
-                  )}
+                  <div className="st-settings-plan">
+                    <RadioGroup
+                      name="dataPlan"
+                      value={marketSync.plan}
+                      onChange={(val) => setPendingPlan(val === 'complete' ? 'complete' : 'basic')}
+                      options={[
+                        { label: PLAN_LABEL.basic, value: 'basic' },
+                        { label: PLAN_LABEL.complete, value: 'complete' },
+                      ]}
+                    />
+                    <span className="st-settings-hint">
+                      How much market history this device keeps. Both plans download bar files
+                      only when a chart or a run needs them.
+                      {marketSync.planFloor && (
+                        <> This device currently reads back to {marketSync.planFloor}.</>
+                      )}
+                    </span>
+                    <span className="st-settings-hint">
+                      {marketSync.planAuto
+                        ? 'This device picked a plan from its screen and free space. You can change it.'
+                        : 'You chose this plan. It stays until you change it.'}
+                      {marketSync.planBytes > 0 && (
+                        <> A full {PLAN_LABEL[marketSync.plan]} holds {Math.round(marketSync.planBytes / 1_000_000)} MB.</>
+                      )}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="st-settings-field">
@@ -793,7 +786,7 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
                   <span className="st-settings-hint">
                     {marketSync.totalFiles === 0
                       ? 'Nothing has been downloaded yet. The first visit fills this in the background.'
-                      : `${marketSync.loadedFiles.length} of ${marketSync.totalFiles} history files are stored here (${marketSync.plan === 'full' ? 'full-history plan' : 'recent-years plan'}; a chart reads the published archive and a backtest stores the years it uses), about ${Math.round(marketSync.bytesLoaded / 1_000_000)} MB. Dataset date: ${marketSync.datasetDate ?? marketSync.version ?? 'unknown'}.`}
+                      : `${marketSync.loadedFiles.length} of ${marketSync.totalFiles} history files are stored here (${PLAN_LABEL[marketSync.plan]} plan; a chart reads the published archive and a backtest stores the years it uses), about ${Math.round(marketSync.bytesLoaded / 1_000_000)} MB. Dataset date: ${marketSync.datasetDate ?? marketSync.version ?? 'unknown'}.`}
                   </span>
                   {marketSync.error && (
                     <span className="st-settings-hint is-caution" role="status">
@@ -1329,8 +1322,8 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
 
       {pendingPlan !== null && (
         <DataPlanDialog
-          years={pendingPlan}
-          currentYears={DATA_PLAN_YEARS}
+          plan={pendingPlan}
+          currentPlan={marketSync.plan}
           onClose={() => setPendingPlan(null)}
         />
       )}

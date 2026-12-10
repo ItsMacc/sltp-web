@@ -16,6 +16,7 @@ import {
   validateLabRunSettings,
   type LabRunSettings,
 } from './runSettings';
+import { useMarketSyncStatus } from '../store';
 import './LabRunSettings.css';
 
 interface LabRunSettingsDialogProps {
@@ -31,6 +32,10 @@ export default function LabRunSettingsDialog({
 }: LabRunSettingsDialogProps) {
   const [draft, setDraft] = useState<LabRunSettings>(value);
   const [error, setError] = useState<string | null>(null);
+  // The plan's floor is the earliest day a run can read on this device. Read
+  // it live, so a plan change reaches the pickers without a reload.
+  const marketSync = useMarketSyncStatus();
+  const earliest = marketSync.planFloor ?? earliestRunStart();
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -91,7 +96,7 @@ export default function LabRunSettingsDialog({
                 id="lab-run-start"
                 label="Start date"
                 value={draft.start}
-                min={earliestRunStart()}
+                min={earliest}
                 max={todayIso()}
                 onChange={(next) => update('start', next)}
               />
@@ -100,7 +105,7 @@ export default function LabRunSettingsDialog({
                   id="lab-run-end"
                   label="End date (optional)"
                   value={draft.end}
-                  min={earliestRunStart()}
+                  min={earliest}
                   max={todayIso()}
                   onChange={(next) => update('end', next)}
                 />

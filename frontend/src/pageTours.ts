@@ -153,11 +153,11 @@ const RESEARCH_STEPS = (): DriveStep[] => [
     element: '.is-timeframe',
     popover: {
       title: 'How much history',
-      // A phone holds five calendar years, not the full record: the tour has to
-      // describe the buttons that are actually on that screen.
+      // The buttons follow the data plan: a phone's Basic plan holds the newest
+      // block, where a desktop's Full archive reaches 1998.
       description: IS_MOBILE
-        ? 'A week, a year, or the five years this phone holds. The window you pick is the window the chart and every figure under it use.'
-        : 'A week, a year, or the full record going back nearly three decades. The window you pick is the window the chart and every figure under it use.',
+        ? 'A year, two years, or every bar this device holds. The window you pick is the window the chart and every figure under it use.'
+        : 'A year, five years, or the full record going back nearly three decades. The window you pick is the window the chart and every figure under it use.',
     },
   },
   {

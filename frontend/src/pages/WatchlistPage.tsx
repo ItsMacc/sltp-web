@@ -4,7 +4,10 @@
 // Still a stub (no real content behind it), but richer than the shared 404:
 // it names the planned features so the Home card, the header and the footer
 // can already link here.
+import { useState } from 'react';
 import Button from '../ui/Button';
+import DataPlanDialog from '../components/DataPlanDialog';
+import { PLAN_LABEL, type DataPlan } from '../store/plan';
 import { prefetchOlder, useMarketSyncStatus } from '../store';
 import './WatchlistPage.css';
 
@@ -35,6 +38,8 @@ const OFFERINGS: { title: string; text: string }[] = [
 /** What the background download has staged so far, in plain words. */
 function SyncStatusBlock() {
   const sync = useMarketSyncStatus();
+  // A plan this reader picked but has not confirmed yet.
+  const [pendingPlan, setPendingPlan] = useState<DataPlan | null>(null);
 
   if (sync.phase === 'idle' || sync.phase === 'checking') {
     return (
@@ -61,26 +66,53 @@ function SyncStatusBlock() {
     ? Math.min(100, Math.round((sync.bytesLoaded / sync.bytesTotal) * 100))
     : 0;
   const busy = sync.phase === 'priority' || sync.phase === 'prefetch';
+  const plan = PLAN_LABEL[sync.plan];
 
   return (
     <div className="watch-sync">
       <h2 className="watch-offer-title">Market data</h2>
       <p className="watch-offer-text">
         {busy
-          ? 'Downloading the files this page needs… Charts already work — the rest fills in behind them.'
-          : sync.olderDeferred
-            ? 'Charts read this browser first, then the published archive. Older years download only when a chart or a backtest asks for them.'
-            : 'Full history is stored in this browser. Charts and backtests need no download.'}
+          ? `Downloading the ${plan} plan… Charts already work — the rest fills in behind them.`
+          : sync.plan === 'basic'
+            ? `Basic keeps the newest five-year block of each market${sync.planFloor ? `, from ${sync.planFloor}` : ''}. A new block replaces the old one, so the disk use stays flat.`
+            : 'Full archive can reach 1998. Older years download only when a chart or a backtest asks for them.'}
       </p>
       {busy && (
         <div className="watch-sync-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
           <div className="watch-sync-fill" style={{ width: `${pct}%` }} />
         </div>
       )}
-      {!busy && sync.olderDeferred && (
-        <Button variant="secondary" size="md" onClick={() => { void prefetchOlder(); }}>
-          Store full history on this device
-        </Button>
+      {!busy && sync.error && (
+        <p className="watch-offer-text" role="status">
+          {sync.error} Charts still work: they read the published archive.
+        </p>
+      )}
+      <div className="watch-sync-actions">
+        {!busy && sync.olderDeferred && (
+          <Button variant="secondary" size="md" onClick={() => { void prefetchOlder(true); }}>
+            {sync.plan === 'basic' ? 'Download this plan now' : 'Store full history on this device'}
+          </Button>
+        )}
+        {(['basic', 'complete'] as DataPlan[])
+          .filter((option) => option !== sync.plan)
+          .map((option) => (
+            <Button
+              key={option}
+              variant="ghost"
+              size="md"
+              onClick={() => setPendingPlan(option)}
+            >
+              Switch to {PLAN_LABEL[option]}
+            </Button>
+          ))}
+      </div>
+      {pendingPlan && (
+        <DataPlanDialog
+          plan={pendingPlan}
+          currentPlan={sync.plan}
+          onClose={() => setPendingPlan(null)}
+        />
       )}
     </div>
   );

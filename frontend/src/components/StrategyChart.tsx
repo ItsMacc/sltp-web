@@ -15,12 +15,11 @@ import ErrorToast from '../ui/ErrorToast'
 import StrategyGuide from './StrategyGuide'
 import {
   ENGINE_STRATEGIES,
-  MOBILE_HISTORY_START,
-  IS_MOBILE,
   ensureFilesForRange,
   missingFilesForRange,
   runStrategy,
   useEngineStatus,
+  useMarketSyncStatus,
 } from '../store'
 import { LoaderRow } from '../ui/Loader'
 import Button from '../ui/Button'
@@ -123,10 +122,6 @@ function startRunJob(strategyId: string, start: string, end: string): void {
     })
 }
 
-// A phone only holds the last five years of bars, so a run cannot start
-// before that day; the field, the submit and the note below all agree.
-const MOBILE = IS_MOBILE
-
 const formatNumber = (val: number) =>
   val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -218,6 +213,11 @@ export default function StrategyChart({
     else setLocalChartStyle(next)
   }
   const engineUnsupported = engine.phase === 'unsupported'
+  // The plan decides the earliest day a run can read: the newest block on
+  // Basic, 1998 on Full archive. The field, the submit and the note agree.
+  const marketSync = useMarketSyncStatus()
+  const planFloor = marketSync.planFloor
+  const plan = marketSync.plan
   const [strategies, setStrategies] = useState<StrategyOption[]>([])
   // The strategy library is read from the store on mount.
   const [strategiesLoading, setStrategiesLoading] = useState(true)
@@ -307,9 +307,9 @@ export default function StrategyChart({
       return
     }
 
-    // A phone's cache starts five years back. A run asked to start earlier
-    // begins at the earliest day it can actually read, not with an error.
-    const start = MOBILE && startDate < MOBILE_HISTORY_START ? MOBILE_HISTORY_START : startDate
+    // The plan sets how far back a run can read. A run asked to start before
+    // that day begins at the earliest day the device holds, not with an error.
+    const start = planFloor && startDate < planFloor ? planFloor : startDate
     if (start !== startDate) setStartDate(start)
 
     // A run needs whole bundles on disk, and this browser gets them only for
@@ -534,10 +534,10 @@ export default function StrategyChart({
                   if (inputError) setInputError(null)
                 }}
                 placeholder="eg: 2024-11-16"
-                min={MOBILE ? MOBILE_HISTORY_START : undefined}
+                min={planFloor ?? undefined}
                 onBlocked={
-                  MOBILE
-                    ? () => setInputError('You can only run 5 year backtests on mobile.')
+                  planFloor
+                    ? () => setInputError(`This device holds history from ${planFloor}. Change the plan in Settings for older dates.`)
                     : undefined
                 }
               />
@@ -561,10 +561,10 @@ export default function StrategyChart({
             </form>
           </div>
 
-          {MOBILE && (
+          {planFloor && plan === 'basic' && (
             <p className="strategy-mobile-note">
-              * Backtests on mobile use the last five years of data, starting
-              {' '}{MOBILE_HISTORY_START}. Switch to desktop for full history.
+              * The Basic plan holds history from {planFloor}. Switch to Full archive
+              in Settings to run older dates.
             </p>
           )}
 

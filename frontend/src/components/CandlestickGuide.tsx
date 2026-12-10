@@ -599,8 +599,8 @@ export default function CandlestickGuide() {
                   <span className="guide-step-title">Start wide</span>
                   <p>
                     {IS_MOBILE
-                      ? 'Use 5Y to see the overall shape, then switch to 1Y when you want to study what happened recently. A phone holds five years of bars.'
-                      : 'Use 5Y or all history to see the overall shape, then switch to 1Y when you want to study what happened recently.'}
+                      ? 'Use All to see the whole block this device holds, then switch to 1Y when you want to study what happened recently.'
+                      : 'Use 5Y or All to see the overall shape, then switch to 1Y when you want to study what happened recently.'}
                   </p>
                 </div>
               </li>

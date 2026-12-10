@@ -6,11 +6,13 @@
 // so R2 and the browser can cache a version immutably, and a new version is a
 // new URL.
 //
-// First visit: check the manifest and fetch the plan — every bar bundle of
-// every market on a desktop, the newest bundles inside the phone's window on
-// a phone. Every later boot reconciles the plan against the manifest by byte
-// count and fetches only what is missing or changed; a daily update rewrites
-// the open bundle, so a second visit is cheaper than the first.
+// First visit: check the manifest, fetch the small head, and fetch the plan's
+// bundles. A plan is one of two (plan.ts): Basic keeps the newest five-year
+// block of each market, Full archive keeps every block. Every later boot
+// reconciles the plan against the manifest by byte count and fetches only what
+// is missing or changed; a daily update rewrites the open bundle, so a second
+// visit is cheaper than the first. The plan is the only thing that can grow or
+// shrink the cache.
 // Progress is published to subscribers, so any page can show
 // "downloading…" while charts already paint what has landed.
 //
@@ -37,13 +39,16 @@
 // bundles its dates overlap. Stored files are read from disk afterwards.
 
 import { useSyncExternalStore } from 'react';
+import { IS_MOBILE } from './device';
 import {
-  IS_MOBILE,
-  mobileHistoryStartFor,
-  readDataPlanYears,
-  writeDataPlanYears,
-  type DataPlanYears,
-} from './device';
+  choosePlan,
+  planBytes,
+  planFloor,
+  planKeys,
+  readStoredPlan,
+  storePlan,
+  type DataPlan,
+} from './plan';
 import { writeWithSyncAccess } from './opfsWrite';
 import {
   deleteFile,
@@ -76,17 +81,22 @@ export type SyncPhase =
   | 'degraded'
   | 'error';
 
-/** What this browser intends to hold: everything, or the recent pair. */
-export type SyncPlan = 'full' | 'recent';
-
 export interface SyncStatus {
   phase: SyncPhase;
   /** Published dataset version (null until the first manifest lands). */
   version: string | null;
   /** The publisher's "last written" date, when the manifest carries one. */
   datasetDate: string | null;
-  /** Which plan is running: full history, or the phone-sized recent pair. */
-  plan: SyncPlan;
+  /** The plan this device holds: the newest block, or every block. */
+  plan: DataPlan;
+  /** True when the device picked the plan, so the UI can say so. */
+  planAuto: boolean;
+  /** Oldest session the plan can read (null until the manifest lands). */
+  planFloor: string | null;
+  /** Bytes the plan holds once every file in it is on disk. */
+  planBytes: number;
+  /** Free bytes this browser reported at the last boot, or null. */
+  storageFree: number | null;
   /** Chunk keys on disk, newest first — always a subset of the plan. */
   loadedFiles: string[];
   /** Planned bar files in the current manifest (what "of M" counts). */
@@ -109,7 +119,11 @@ const INITIAL: SyncStatus = {
   phase: 'idle',
   version: null,
   datasetDate: null,
-  plan: 'full',
+  plan: 'basic',
+  planAuto: true,
+  planFloor: null,
+  planBytes: 0,
+  storageFree: null,
   loadedFiles: [],
   totalFiles: 0,
   bytesLoaded: 0,
@@ -334,30 +348,38 @@ function isBarKey(key: string): boolean {
 }
 
 /**
- * The chunk keys this browser plans to hold, newest first. Phones keep the
- * recent tail plus every year file that reaches their five-calendar-year
- * floor; desktops keep everything. Filtering by year rather than by a fixed
- * count is what makes the oldest file fall out on New Year's Day without a
- * data-version change.
- * Sidecars are outside the plan — they always download with the priority pair.
+ * The bar keys this browser plans to hold, newest first. Basic keeps the
+ * newest block of each market plus the tail; Full archive keeps everything.
+ * Sidecars are outside the plan — they always download with the head.
  */
-export function planKeys(files: ManifestFile[]): string[] {
-  // Read the live choice, not the load-time constant: changing the plan
-  // re-plans this session without needing a reload first.
-  return planKeysFor(files, readDataPlanYears());
+export function planKeysNewestFirst(files: ManifestFile[], plan: DataPlan): string[] {
+  return newestFirst(planKeys(files, plan));
 }
 
-/** The same selection for any window, so a plan change can be shown and
-    applied without writing the new choice first. */
-export function planKeysFor(files: ManifestFile[], years: number): string[] {
-  const ordered = newestFirst(barKeys(files));
-  if (!IS_MOBILE) return ordered;
-  const floorYear = Number(mobileHistoryStartFor(years).slice(0, 4));
-  return ordered.filter((key) => {
-    const range = chunkRange(key);
-    if (!range) return true; // the recent tail
-    return range[1] >= floorYear;
+/** The plan this device holds. Read from disk on every call so a change takes
+    effect in this session without a reload. */
+export function getDataPlan(): DataPlan {
+  return status.plan;
+}
+
+/** Oldest session the current plan can read, or null before the manifest. */
+export function getPlanFloor(): string | null {
+  return status.planFloor;
+}
+
+/** The plan a device starts on: the reader's choice, else the size check. */
+async function resolvePlan(
+  manifest: Manifest,
+): Promise<{ plan: DataPlan; auto: boolean; freeBytes: number | null }> {
+  const chosen = readStoredPlan();
+  const freeBytes = await freeStorageBytes();
+  if (chosen) return { plan: chosen, auto: false, freeBytes };
+  const plan = choosePlan({
+    mobile: IS_MOBILE,
+    freeBytes,
+    archiveBytes: planBytes(manifest.files, 'complete'),
   });
+  return { plan, auto: true, freeBytes };
 }
 
 /** The active plan's keys (null until the first manifest lands). Queries
@@ -535,11 +557,9 @@ export async function ensureManifest(): Promise<Manifest> {
       const manifest = fresh ? local : await fetchManifest();
       if (!fresh) await writeLocalManifest(manifest);
       manifestCache = manifest;
-      activePlan = planKeys(manifest.files);
       setStatus({
         version: manifest.version,
         datasetDate: manifestUpdated(manifest),
-        totalFiles: activePlan.length,
       });
       return manifest;
     })().finally(() => {
@@ -607,6 +627,59 @@ class StorageFullError extends Error {
       `This browser has no room left to store ${key.split('/').slice(-2).join('/')}. Free some space (or clear this site's data), then try again.`,
     );
     this.name = 'StorageFullError';
+  }
+}
+
+/** Set when a write is refused for space; no later file can fit either. */
+let storageExhausted = false;
+
+/**
+ * The browser's estimate is generous: a Chromium profile reported 1.7GB free
+ * and refused a 209MB write at about 470MB used, and `navigator.storage`
+ * percent-based guesses overstate what the write path accepts. After a refusal
+ * the usage on disk is what the disk really took, so keep that as a ceiling
+ * for a day. A later write that fits past it retires the ceiling, and the
+ * stored `at` lets it expire if the disk itself gets more room.
+ */
+const STORAGE_CAP_KEY = 'sltp_storage_cap';
+const STORAGE_CAP_TTL_MS = 24 * 60 * 60 * 1000;
+
+function readStorageCap(): number | null {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(STORAGE_CAP_KEY) ?? 'null') as
+      | { cap?: unknown; at?: unknown }
+      | null;
+    if (!raw || typeof raw.cap !== 'number' || typeof raw.at !== 'number') return null;
+    if (Date.now() - raw.at > STORAGE_CAP_TTL_MS) {
+      window.localStorage.removeItem(STORAGE_CAP_KEY);
+      return null;
+    }
+    return raw.cap;
+  } catch {
+    return null;
+  }
+}
+
+/** Drops the remembered ceiling: the reader freed space and asked again. */
+function clearStorageCap(): void {
+  try {
+    window.localStorage.removeItem(STORAGE_CAP_KEY);
+  } catch {
+    // Nothing to clear.
+  }
+}
+
+/** Records what the disk held when a write was refused. */
+async function rememberStorageCap(): Promise<void> {
+  storageExhausted = true;
+  try {
+    const estimate = await navigator.storage?.estimate?.();
+    if (typeof estimate?.usage !== 'number' || estimate.usage <= 0) return;
+    const known = readStorageCap();
+    const cap = known === null ? estimate.usage : Math.min(known, estimate.usage);
+    window.localStorage.setItem(STORAGE_CAP_KEY, JSON.stringify({ cap, at: Date.now() }));
+  } catch {
+    // A full quota is no place to write a note about a full quota.
   }
 }
 
@@ -717,7 +790,10 @@ async function storeFile(file: ManifestFile, track = true): Promise<void> {
   } catch (error) {
     // A full browser is not a write path problem: report it as itself, so the
     // page can say "free some space" instead of looping on the same bytes.
-    if (isQuotaError(error)) throw new StorageFullError(file.key);
+    if (isQuotaError(error)) {
+      await rememberStorageCap();
+      throw new StorageFullError(file.key);
+    }
     // Any other DOMException means the file system refused the write, not the
     // network: Safari's createWritable() gives up on large files with a
     // generic `UnknownError`. Retry once through a worker's synchronous
@@ -730,7 +806,10 @@ async function storeFile(file: ManifestFile, track = true): Promise<void> {
     try {
       await writeWithSyncAccess(file.key, url, count);
     } catch (writeError) {
-      if (isQuotaError(writeError)) throw new StorageFullError(file.key);
+      if (isQuotaError(writeError)) {
+        await rememberStorageCap();
+        throw new StorageFullError(file.key);
+      }
       // The WebView refuses OPFS outright. Keep this one file in memory so the
       // chart still opens, and say so: a silent fallback looks like a healthy
       // cache but is re-fetched every visit.
@@ -786,6 +865,8 @@ async function fetchFiles(files: ManifestFile[]): Promise<string[]> {
   const failures: string[] = [];
   await Promise.all(
     files.map(async (file) => {
+      // A full disk refused one file already; the rest fail the same way.
+      if (storageExhausted) return;
       if (await isCurrent(file)) {
         noteDownloaded(file);
         return;
@@ -853,9 +934,7 @@ async function runBoot(): Promise<void> {
   // of megabytes the visitor would otherwise fetch again.
   if (supported) await requestPersistentStorage();
 
-  const mobile = IS_MOBILE;
-  const plan: SyncPlan = mobile ? 'recent' : 'full';
-  setStatus({ ...INITIAL, phase: 'checking', plan });
+  setStatus({ ...INITIAL, phase: 'checking' });
 
   // The manifest is tiny and every path needs it, including browsers with no
   // OPFS. Fetch it before deciding how much this device can hold.
@@ -869,9 +948,20 @@ async function runBoot(): Promise<void> {
     await sweepInterruptedWrites();
   }
   const stored = supported ? await readVersion() : null;
-  const planList = planKeys(manifest.files);
+  const choice = await resolvePlan(manifest);
+  const planList = planKeysNewestFirst(manifest.files, choice.plan);
+  const plannedBytes = planBytes(manifest.files, choice.plan);
   activePlan = planList;
-  setStatus({ version: manifest.version, totalFiles: planList.length });
+  setStatus({
+    version: manifest.version,
+    plan: choice.plan,
+    planAuto: choice.auto,
+    planFloor: planFloor(manifest.files, choice.plan),
+    planBytes: plannedBytes,
+    bytesTotal: plannedBytes,
+    storageFree: choice.freeBytes,
+    totalFiles: planList.length,
+  });
 
   if (!supported) {
     setStatus({
@@ -882,14 +972,14 @@ async function runBoot(): Promise<void> {
   }
 
   counted.clear();
-  if (stored !== manifest.version || mobile) {
-    // A rollover can strand files the new plan no longer holds: a phone
-    // dropping its oldest era on January 1, a renamed chunk. Sweep on-disk
-    // bars outside the plan so disk strictly equals plan + sidecars + wheels.
-    // Sidecars and the catalog get their own byte checks in the priority
-    // pass below; WHEELS/ is version-stamped and self-cleaning. The mobile
-    // sweep runs even when the data version is unchanged, because the floor
-    // moves with the calendar.
+  if (stored !== manifest.version || choice.plan === 'basic') {
+    // A rollover can strand files the plan no longer holds: a new block
+    // arrives, or the reader switches Back to Basic. Sweep on-disk bars
+    // outside the plan so disk strictly equals plan + head + wheels.
+    // Sidecars and the catalog get their own byte checks in the head pass
+    // below; WHEELS/ is version-stamped and self-cleaning. The Basic sweep
+    // runs even when the data version is unchanged, because a block that has
+    // just closed is no longer the plan's block.
     // Zero download cost, so this runs on metered links too.
     const planSet = new Set(planList);
     // listFiles walks the tree, so these read "US/1998-2002.bin" and
@@ -905,7 +995,7 @@ async function runBoot(): Promise<void> {
         await deleteFile(key);
       }),
     );
-    if (mobile && stale.length > 0) {
+    if (IS_MOBILE && stale.length > 0) {
       // The per-ticker chart sidecars are keyed by era. Clearing them is
       // cheaper than walking year directories and guarantees a dropped era
       // cannot answer a chart from stale bytes.
@@ -972,6 +1062,7 @@ async function runBoot(): Promise<void> {
 
   if (needed.length === 0) {
     await settleBoot(settledVersion(), olderDeferred, []);
+    await downloadPlanBundles();
     return;
   }
 
@@ -979,6 +1070,17 @@ async function runBoot(): Promise<void> {
   const failed = await fetchFiles(needed);
   await writeVersion(settledVersion());
   await settleBoot(settledVersion(), olderDeferred, failed);
+  await downloadPlanBundles();
+}
+
+/**
+ * Basic promises the newest block on disk, so a backtest runs without a
+ * download. Full archive promises nothing on disk: its blocks arrive when a
+ * chart or a run asks for one, which keeps a switch to it free.
+ */
+async function downloadPlanBundles(): Promise<void> {
+  if (status.plan !== 'basic' || status.phase !== 'ready') return;
+  await prefetchOlder();
 }
 
 /**
@@ -1006,11 +1108,23 @@ async function settleBoot(
   setStatus({ phase: 'ready', olderDeferred, error: null });
 }
 
-/** Free bytes this browser will let this origin add, or null when unknown. */
+/**
+ * Free bytes this browser will let this origin add, or null when unknown.
+ * A cap remembered from a refused write wins over the browser's own estimate,
+ * because the estimate is what was wrong last time; a usage already past the
+ * cap means the disk grew, so the cap is dropped.
+ */
 async function freeStorageBytes(): Promise<number | null> {
   try {
     const estimate = await navigator.storage?.estimate?.();
     if (typeof estimate?.quota === 'number' && typeof estimate.usage === 'number') {
+      const cap = readStorageCap();
+      // A ceiling measured at a refusal is the truth about this disk. Usage a
+      // little above it is bookkeeping, not new room; only clear growth past
+      // it means the device really has more space now.
+      if (cap !== null && estimate.usage <= cap * 1.1 + 5_000_000) {
+        return Math.max(0, cap - estimate.usage);
+      }
       return Math.max(0, estimate.quota - estimate.usage);
     }
   } catch {
@@ -1111,10 +1225,16 @@ export async function repairMarketData(): Promise<void> {
  * links; call it explicitly (a "load full history" tap) on cellular. On a
  * phone this is a no-op: the plan is already complete by construction.
  */
-export async function prefetchOlder(): Promise<void> {
+export async function prefetchOlder(force = false): Promise<void> {
   const manifest = manifestCache;
   if (!manifest || status.phase === 'prefetch') return;
-  const remaining = planKeys(manifest.files).filter(
+  // A tap is the reader saying "I made room; try again", so a remembered
+  // refusal from an earlier visit must not block it.
+  if (force) {
+    clearStorageCap();
+    storageExhausted = false;
+  }
+  const remaining = planKeysNewestFirst(manifest.files, status.plan).filter(
     (key) => !status.loadedFiles.includes(key),
   );
   if (remaining.length === 0) {
@@ -1122,27 +1242,41 @@ export async function prefetchOlder(): Promise<void> {
     return;
   }
   setStatus({ phase: 'prefetch', olderDeferred: false });
+  // Smallest file first: on a disk that takes one block but not both, the
+  // one that fits is the one that stays, instead of a failed write each boot.
   const entries = remaining
     .map((key) => manifest.files.find((f) => f.key === key))
-    .filter((entry): entry is ManifestFile => entry !== undefined);
+    .filter((entry): entry is ManifestFile => entry !== undefined)
+    .sort((a, b) => a.bytes - b.bytes);
   try {
     // A full-history tap on a phone-sized disk would fail halfway through and
     // leave little usable; say so before the first byte instead.
     await assertRoomFor(entries);
     for (const entry of entries) countBytes(entry);
     const failed = await fetchFiles(entries);
-    setStatus({ phase: 'ready', error: failed[0] ?? null });
+    setStatus({ phase: 'ready', error: failed[0] ?? null, ...planProgress() });
   } catch (err) {
     setStatus({
       phase: 'ready',
       error: err instanceof Error ? err.message : 'Prefetch stopped early',
+      ...planProgress(),
     });
   }
 }
 
+/** `olderDeferred` must follow the disk, not the tap that started a download. */
+function planProgress(): Pick<SyncStatus, 'olderDeferred'> {
+  const planList = activePlan ?? [];
+  return {
+    olderDeferred: planList.some((key) => !status.loadedFiles.includes(key)),
+  };
+}
+
 /** What a plan change would add or free, before anything is touched. */
 export interface DataPlanPreview {
-  years: DataPlanYears;
+  plan: DataPlan;
+  /** Oldest session the new plan can read. */
+  floor: string | null;
   remove: { key: string; bytes: number }[];
   add: { key: string; bytes: number }[];
   removeBytes: number;
@@ -1176,9 +1310,9 @@ function rememberPruned(entries: { key: string; bytes: number }[]): void {
 }
 
 /** Reads disk and manifest to say exactly what switching would do. */
-export async function previewDataPlan(years: DataPlanYears): Promise<DataPlanPreview> {
+export async function previewDataPlan(plan: DataPlan): Promise<DataPlanPreview> {
   const manifest = await ensureManifest();
-  const next = new Set(planKeysFor(manifest.files, years));
+  const next = new Set(planKeys(manifest.files, plan));
   const bytesByKey = new Map(manifest.files.map((f) => [f.key, f.bytes]));
   const onDisk = (await listFiles('MARKET_DATA/DAILY').catch(() => [])).map(
     (name) => `${DAILY_PREFIX}${name}`,
@@ -1198,7 +1332,8 @@ export async function previewDataPlan(years: DataPlanYears): Promise<DataPlanPre
     else add.push({ key, bytes: expected });
   }
   return {
-    years,
+    plan,
+    floor: planFloor(manifest.files, plan),
     remove,
     add,
     removeBytes: remove.reduce((sum, entry) => sum + entry.bytes, 0),
@@ -1214,15 +1349,14 @@ export async function previewDataPlan(years: DataPlanYears): Promise<DataPlanPre
  * sequence already does exactly this, so the change is a boot with the new
  * choice written first rather than a second implementation of the sweep.
  */
-export async function applyDataPlan(years: DataPlanYears): Promise<void> {
-  writeDataPlanYears(years);
+export async function applyDataPlan(plan: DataPlan): Promise<void> {
+  storePlan(plan);
   await resyncMarketData();
   if (status.phase === 'error') {
     throw new Error(status.error ?? 'Market data could not be prepared.');
   }
-  // The boot only stores the small head now, so the window the reader just
-  // chose is downloaded here, where the dialog already promised the size.
-  await prefetchOlder();
+  // The boot downloads a Basic plan's block on its own; a Full archive is
+  // left to fetch what a chart or a run needs, so switching costs nothing.
 }
 
 /** Whether this page has already run the boot once. */
@@ -1250,6 +1384,7 @@ export function resetMarketSyncForTests(): void {
   bootPromise = null;
   manifestCache = null;
   activePlan = null;
+  storageExhausted = false;
   counted.clear();
   inflight.clear();
   setStatus({ ...INITIAL });

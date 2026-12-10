@@ -114,3 +114,11 @@
     font-size: var(--text-base);
   }
 }
+
+/* Plan buttons under the market data card: stack on a narrow screen. */
+.watch-sync-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}

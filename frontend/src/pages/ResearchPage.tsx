@@ -40,25 +40,31 @@ import {
 import {
   getFxTable,
   getTickerDirectory,
-  IS_MOBILE,
   queryMarketDataProgressively,
   queryQuotes,
+  useMarketSyncStatus,
   type Quote,
   type TickerInfo,
 } from '../store'
 import type { FxTable } from '../store/parquet'
-import { DATA_PLAN_YEARS } from '../store/device'
 
-// Phones hold the recent pair of chunks, not 28 years: their longest view is
-// whatever the device's data plan covers (5 or 10 years), and 'all history'
-// is never offered there.
-const MOBILE_VIEW = IS_MOBILE
-
-const TIMEFRAMES: ResearchTimeframe[] = MOBILE_VIEW
-  ? DATA_PLAN_YEARS === 10
-    ? ['1y', '2y', '5y', '10y']
-    : ['1y', '2y', '5y']
-  : ['1y', '2y', '5y', 'all']
+/**
+ * The stretches this device can read, from the plan's floor: the plan is what
+ * decides how far back a chart may look, not the kind of device.
+ *
+ * A year is 365.25 days; a length is offered only when the floor reaches it.
+ * 'all' is always offered and means "from the floor", so the button never
+ * promises a date the device cannot show.
+ */
+function timeframesFor(floor: string | null): ResearchTimeframe[] {
+  if (!floor) return ['1y', '2y']
+  const years = (Date.now() - new Date(floor).getTime()) / 31_557_600_000
+  const list: ResearchTimeframe[] = ['1y', '2y']
+  if (years >= 5) list.push('5y')
+  if (years >= 10) list.push('10y')
+  list.push('all')
+  return list
+}
 
 const TIMEFRAME_LABEL: Record<ResearchTimeframe, string> = {
   '1y': '1Y',
@@ -126,9 +132,13 @@ const dateText = (iso: string) => {
 }
 
 // A timeframe is a start date for the OPFS query. The end stays open so the
-// chart always reaches the latest cached session.
-const timeframeStart = (timeframe: ResearchTimeframe): string | undefined => {
-  if (timeframe === 'all') return undefined
+// chart always reaches the latest cached session. 'all' starts at the plan's
+// floor, so a Basic device shows its whole block and Full archive shows 1998.
+const timeframeStart = (
+  timeframe: ResearchTimeframe,
+  floor: string | null,
+): string | undefined => {
+  if (timeframe === 'all') return floor ?? undefined
   const years = timeframe === '1y' ? 1 : timeframe === '2y' ? 2 : timeframe === '5y' ? 5 : 10
   const date = new Date()
   date.setFullYear(date.getFullYear() - years)
@@ -277,12 +287,20 @@ const STYLE_OPTIONS: SegmentedOption<ChartStyle>[] = [
   { id: 'line', label: 'Line' },
 ]
 
-const TIMEFRAME_OPTIONS: SegmentedOption<ResearchTimeframe>[] = TIMEFRAMES.map((tf) => ({
-  id: tf,
-  label: tf.toUpperCase(),
-}))
+const timeframeOptionsFor = (
+  timeframes: ResearchTimeframe[],
+): SegmentedOption<ResearchTimeframe>[] =>
+  timeframes.map((tf) => ({ id: tf, label: tf.toUpperCase() }))
 
 export default function ResearchPage({ initialSettings, initialStrategyId }: ResearchPageProps) {
+  // The plan's floor decides the offered lengths; the buttons follow it live
+  // when the plan changes, with no reload.
+  const marketSync = useMarketSyncStatus()
+  const timeframes = useMemo(
+    () => timeframesFor(marketSync.planFloor),
+    [marketSync.planFloor],
+  )
+  const timeframeOptions = useMemo(() => timeframeOptionsFor(timeframes), [timeframes])
   // A run handed over from the strategy library skips the stock chart entirely:
   // the reader asked for one strategy over a date range, not a ticker.
   const [mode, setMode] = useState<Mode>(initialStrategyId ? 'strategies' : 'stocks')
@@ -302,7 +320,7 @@ export default function ResearchPage({ initialSettings, initialStrategyId }: Res
 
   const [timeframe, setTimeframe] = useState<ResearchTimeframe>(() => {
     const savedTf = initialSettings?.defaultTimeframe?.toLowerCase() as ResearchTimeframe
-    return TIMEFRAMES.includes(savedTf) ? savedTf : '1y'
+    return timeframes.includes(savedTf) ? savedTf : '1y'
   })
   const [chartStyle, setChartStyle] = useState<ChartStyle>(
     initialSettings?.chartStyle === 'line' ? 'line' : 'candles'
@@ -384,7 +402,7 @@ export default function ResearchPage({ initialSettings, initialStrategyId }: Res
   useEffect(() => {
     if (initialSettings?.defaultTimeframe) {
       const savedTf = initialSettings.defaultTimeframe.toLowerCase() as ResearchTimeframe
-      if (TIMEFRAMES.includes(savedTf)) {
+      if (timeframes.includes(savedTf)) {
         setTimeframe(savedTf)
       }
     }
@@ -394,7 +412,13 @@ export default function ResearchPage({ initialSettings, initialStrategyId }: Res
     if (initialSettings?.strategyChartStyle === 'line' || initialSettings?.strategyChartStyle === 'candles') {
       setStrategyChartStyle(initialSettings.strategyChartStyle)
     }
-  }, [initialSettings?.defaultTimeframe, initialSettings?.chartStyle, initialSettings?.strategyChartStyle])
+  }, [initialSettings?.defaultTimeframe, initialSettings?.chartStyle, initialSettings?.strategyChartStyle, timeframes])
+
+  // A plan change can remove the length on screen (a 10Y view after a drop to
+  // Basic). The chart falls back to 1Y at once, without an extra render.
+  const visibleTimeframe: ResearchTimeframe = timeframes.includes(timeframe)
+    ? timeframe
+    : '1y'
 
   useEffect(() => {
     let cancelled = false
@@ -498,7 +522,7 @@ export default function ResearchPage({ initialSettings, initialStrategyId }: Res
     // Paint from the first file that lands (the 2MB tail on a new device),
     // then extend the same chart as older years arrive. The spinner is gone
     // the moment there is something to draw.
-    queryMarketDataProgressively(symbol, timeframeStart(timeframe), undefined, (bars) => {
+    queryMarketDataProgressively(symbol, timeframeStart(visibleTimeframe, marketSync.planFloor), undefined, (bars) => {
       if (cancelled || bars.length === 0) return
       painted = true
       setStockData({
@@ -534,7 +558,7 @@ export default function ResearchPage({ initialSettings, initialStrategyId }: Res
     return () => {
       cancelled = true
     }
-  }, [selectedTicker, timeframe, mode, reloadKey, allTickers])
+  }, [selectedTicker, visibleTimeframe, mode, reloadKey, allTickers])
 
   const handleSelectTicker = (symbol: string) => {
     setSelectedTicker(symbol)
@@ -810,7 +834,7 @@ export default function ResearchPage({ initialSettings, initialStrategyId }: Res
                         <span className={`quote-change ${rangePct >= 0 ? 'is-up' : 'is-down'}`}>
                           {signedText(rangePct)}%
                         </span>
-                        <span className="quote-span">over {TIMEFRAME_LABEL[timeframe]}</span>
+                        <span className="quote-span">over {TIMEFRAME_LABEL[visibleTimeframe]}</span>
                       </p>
                       {converting && fx && (
                         <p className="quote-conversion-note">
@@ -838,8 +862,8 @@ export default function ResearchPage({ initialSettings, initialStrategyId }: Res
                         ariaLabel="Chart style"
                       />
                       <Segmented
-                        options={TIMEFRAME_OPTIONS}
-                        value={timeframe}
+                        options={timeframeOptions}
+                        value={visibleTimeframe}
                         onChange={setTimeframe}
                         ariaLabel="Timeframe"
                         className="is-timeframe"
@@ -862,7 +886,7 @@ export default function ResearchPage({ initialSettings, initialStrategyId }: Res
                     bars={chartBars}
                     ticker={stockData?.ticker ?? selectedTicker ?? ''}
                     chartStyle={chartStyle}
-                    showAll={timeframe === 'all'}
+                    showAll={visibleTimeframe === 'all'}
                     maxVisible={chartMaxBarsToNumber(readChartMaxBars(initialSettings))}
                     defaultZoom={
                       typeof initialSettings?.defaultZoom === 'number'
@@ -881,7 +905,7 @@ export default function ResearchPage({ initialSettings, initialStrategyId }: Res
                         >
                           {signedText(stats.rangePct)}%
                         </span>
-                        <span className="quote-stat-note">Over {TIMEFRAME_LABEL[timeframe]}</span>
+                        <span className="quote-stat-note">Over {TIMEFRAME_LABEL[visibleTimeframe]}</span>
                       </div>
                       <div className="quote-stat">
                         <span className="quote-stat-label">High</span>
