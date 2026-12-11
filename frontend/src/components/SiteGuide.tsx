@@ -36,19 +36,20 @@ export interface SiteGuideProps {
 function SlideWelcome() {
   return (
     <div className="tsg-slide-inner">
-      <span className="tsg-kicker">Platform overview</span>
+      <span className="tsg-kicker">Welcome to SLTP</span>
       <h1 className="tsg-title">
-        A quantitative research platform.
+        Research you can take apart.
       </h1>
       <p className="tsg-lede">
-        SLTP pairs a daily-bar backtest engine with a published strategy library
-        and a Python workspace that runs in the browser. Nearly 20,000 symbols,
-        daily history back to 1998, and the cost model applied to every fill.
+        SLTP is a research platform for people who already work with markets. It
+        gives you a backtest engine, a library of published strategies, and a
+        Python workspace for your own ideas, all reading the same data and
+        running the same code.
       </p>
       <p className="tsg-body">
-        The name is stop-loss take-profit, the two levels an engine checks on every
-        bar. Nothing here places a trade: it replays history on a simulated book and
-        reports what the rules did.
+        The name stands for stop-loss take-profit, the two levels the engine checks
+        on every bar. Nothing here places a trade: it replays history on a
+        simulated book and tells you what the rules would have done.
       </p>
     </div>
   );
@@ -201,8 +202,8 @@ export default function SiteGuide({ open, onClose, onNavigate, index, onIndexCha
             title="Research"
             body={
               IS_MOBILE
-                ? "Start with any company you're curious about and pull up its recent market history. Every chart on SLTP is drawn from the same dataset: nearly 20,000 symbols, with the newest five-year block on this device. Choose whatever window matters to you, and when you're ready, run any of our premade strategies across those exact dates to see how it would have handled the markets you actually lived through. Need more history? Switch to the Full archive plan in Settings."
-                : "Start with any company you're curious about and pull up decades of its market history. Every chart on SLTP is drawn from the same deep dataset: nearly 20,000 symbols going back 28 years. Choose whatever window matters to you, from a single earnings season to the full history, and when you're ready, run any of our premade strategies across those exact dates to see how it would have handled the markets you actually lived through."
+                ? "Start with any company you're curious about and pull up its price history. Every chart on SLTP draws from the same dataset, and this phone keeps the newest five-year block of it. Pick the window you care about, then run a published strategy over those exact dates to see how it would have handled them. Need older history? Switch to the Full archive plan in Settings."
+                : "Start with any company you're curious about and pull up its price history. Every chart on SLTP draws from the same dataset, back through the whole archive. Pick the window you care about, from a single earnings season to the full record, then run a published strategy over those exact dates to see how it would have handled them."
             }
             ctaLabel="Take the tour"
             onCta={() => takeTour('research')}
@@ -212,7 +213,7 @@ export default function SiteGuide({ open, onClose, onNavigate, index, onIndexCha
           <SlidePage
             icon={Layers}
             title="Strategies"
-            body="The published library: every strategy SLTP ships, written out the same way. Each one states its rules, the case for and against them, the settings the engine runs, and its results against a benchmark across eight market windows. Read one the way you would a research note, then run it yourself on any dates the archive covers."
+            body="The published library: every strategy SLTP ships, written out the same way. Each one states its rules, the case for and against them, the settings the engine runs, and how it performed against a benchmark. Read one the way you would a research note, then run it yourself on any dates the archive covers."
             ctaLabel="Take the tour"
             onCta={() => takeTour('strategies')}
           />

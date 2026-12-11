@@ -222,7 +222,7 @@ export default function HomePage({ onNavigate, onOpenGuide }: HomePageProps) {
           A Quantitative research platform built for better investing and trading decisions.
           </h1>
           <p className="home-hero-lede">
-            An open-source research stack: daily bars for nearly 20,000 symbols back to 1998, a Python backtest engine that runs in the browser or on your machine, and a published strategy library with its results in eight market windows.
+            SLTP is an open-source platform that provides a comprehensive set of tools for quantitative research, backtesting, and investment insights. Join SLTP to explore our strategies, learn the fundamentals of investing, and make informed decisions with confidence.
           </p>
 
           <div className="home-hero-actions">
@@ -254,10 +254,10 @@ export default function HomePage({ onNavigate, onOpenGuide }: HomePageProps) {
 
           <div className="bento__body">
             <h2 id="bento-title" className="bento__title">
-              An open-source Python engine, documented to the API
+              SLTP's open-source algorithmic engine
             </h2>
             <p className="bento__copy">
-              Every backtest on this site runs on the SLTP engine: it fills orders, charges slippage and fees, keeps the book and logs equity one session at a time. Run it in the Lab from the published strategy class, or install the package and run the same code locally against the same archive. The reference covers the base class, the data layout and the cost model in full.
+              This engine powers all the backtests and strategies on this site. It is designed to be fast, efficient, and beginner-friendly, allowing you to start building and testing your own strategies without the need to memorize or understand complex code. With guided examples and comprehensive documentation, you can quickly learn and implement your own strategies and see how they perform in real market conditions.
             </p>
           </div>
         </article>
@@ -313,7 +313,7 @@ export default function HomePage({ onNavigate, onOpenGuide }: HomePageProps) {
         <header className="home-tools-head">
           <h2 id="home-tools-title" className="home-tools-title">The platform</h2>
           <p className="home-tools-lede">
-            One stack for the whole research loop: market data, a backtest engine, a strategy library and a Python workspace. Each part is documented to the level a researcher needs, so the platform reads as tooling rather than a course.
+            SLTP puts your entire investment and trading workflow in one place. Everything you need to analyze markets, test ideas, and track strategies lives right here. Beyond core research and strategies, we also give you dedicated spaces to build and expand your skills. It is all documented and open source, so you can read how it works, not just what it says.
           </p>
         </header>
 

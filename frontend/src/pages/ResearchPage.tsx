@@ -17,7 +17,7 @@ import {
 import { Search, X } from 'lucide-react'
 import Chart, { type Bar } from '../components/Chart'
 import StrategyChart from '../components/StrategyChart'
-import { LoaderRow, LoaderScreen } from '../ui/Loader'
+import { LoaderRow } from '../ui/Loader'
 import { GlossaryText } from '../components/GlossaryText'
 import { STRATEGY_GLOSSARY } from '../../lib/glossary'
 import './ResearchPage.css'
@@ -342,6 +342,24 @@ export default function ResearchPage({ initialSettings, initialStrategyId }: Res
   const [quotes, setQuotes] = useState<Record<string, Quote>>({})
   const [quoteLimit, setQuoteLimit] = useState(QUOTE_BATCH)
   const quotesRef = useRef<Record<string, Quote>>({})
+  // The chart has already read the last two bars by the time it paints, so the
+  // row of the symbol on screen can show its price straight away. Without this
+  // the active row sat on a dash until the batched quote read returned, which
+  // is the one row the reader is looking at.
+  const rememberQuote = useCallback((symbol: string, bars: Bar[]) => {
+    if (bars.length < 2) return
+    const last = bars[bars.length - 1]!
+    const previous = bars[bars.length - 2]!
+    if (!last.close || !previous.close) return
+    const known = quotesRef.current[symbol]
+    if (known && known.price === last.close) return
+    const quote: Quote = {
+      price: last.close,
+      changePct: ((last.close - previous.close) / previous.close) * 100,
+    }
+    quotesRef.current = { ...quotesRef.current, [symbol]: quote }
+    setQuotes(quotesRef.current)
+  }, [])
   // The engine boots on the first actual backtest, never on page load and
   // never through a silent benchmark run. Stocks read parquet, not Pyodide,
   // and must never wait on it.
@@ -487,6 +505,15 @@ export default function ResearchPage({ initialSettings, initialStrategyId }: Res
       .map(({ ticker }) => ticker)
       .filter((ticker) => !quotesRef.current[ticker])
     if (needed.length === 0) return
+    // The symbol on screen is read first. Its row is the one the reader just
+    // picked, and the batch behind it can wait.
+    if (selectedTicker) {
+      const at = needed.indexOf(selectedTicker)
+      if (at > 0) {
+        needed.splice(at, 1)
+        needed.unshift(selectedTicker)
+      }
+    }
 
     let cancelled = false
     void queryQuotes(needed)
@@ -504,7 +531,10 @@ export default function ResearchPage({ initialSettings, initialStrategyId }: Res
     return () => {
       cancelled = true
     }
-  }, [visibleTickers, mode])
+    // A quote read that ran before the manifest landed comes back empty, so the
+    // list kept its dashes until the reader scrolled. The dataset version is a
+    // dependency, which makes the read run again as soon as there is data.
+  }, [visibleTickers, mode, selectedTicker, marketSync.version])
 
   // Bars come from OPFS, newest file first, so the chart can paint the recent
   // years while deeper history is still parsing. The cancelled flag drops a
@@ -524,6 +554,7 @@ export default function ResearchPage({ initialSettings, initialStrategyId }: Res
     queryMarketDataProgressively(symbol, timeframeStart(visibleTimeframe, marketSync.planFloor), undefined, (bars) => {
       if (cancelled || bars.length === 0) return
       painted = true
+      rememberQuote(symbol, bars)
       setStockData({
         ticker: symbol,
         name: allTickers.find((item) => item.ticker === symbol)?.name,
@@ -541,6 +572,7 @@ export default function ResearchPage({ initialSettings, initialStrategyId }: Res
           setStockData(null)
           return
         }
+        rememberQuote(symbol, bars)
         setStockData({
           ticker: symbol,
           name: allTickers.find((item) => item.ticker === symbol)?.name,
@@ -557,7 +589,7 @@ export default function ResearchPage({ initialSettings, initialStrategyId }: Res
     return () => {
       cancelled = true
     }
-  }, [selectedTicker, visibleTimeframe, mode, reloadKey, allTickers])
+  }, [selectedTicker, visibleTimeframe, mode, reloadKey, allTickers, rememberQuote])
 
   const handleSelectTicker = (symbol: string) => {
     setSelectedTicker(symbol)
@@ -652,6 +684,10 @@ export default function ResearchPage({ initialSettings, initialStrategyId }: Res
   const searching = debouncedQuery.trim().length > 0
   const quoteName =
     stockData?.name || allTickers.find((item) => item.ticker === selectedTicker)?.name
+  // What the panel can say before the history lands: the symbol's name and its
+  // last price, both already in memory from the list.
+  const pendingName = allTickers.find((item) => item.ticker === selectedTicker)?.name
+  const pendingQuote = selectedTicker ? quotes[selectedTicker] : undefined
 
   return (
     <div className="research-page">
@@ -787,10 +823,32 @@ export default function ResearchPage({ initialSettings, initialStrategyId }: Res
 
               {loading && selectedTicker && (
                 <section className="quote-panel is-busy" aria-busy="true">
-                  <LoaderScreen
-                    label={`Loading ${selectedTicker}…`}
-                    sub="Please wait while we load the history requested."
-                  />
+                  {/* The price is already known from the list quote, so the
+                      panel shows the symbol and its last price at once and
+                      only the history waits. A blank panel made a switch feel
+                      slower than it is. */}
+                  <header className="quote-head">
+                    <div className="quote-identity">
+                      <div className="quote-naming">
+                        <h2 className="quote-symbol">{selectedTicker}</h2>
+                        {pendingName && <span className="quote-name">{pendingName}</span>}
+                      </div>
+                      {pendingQuote && (
+                        <p className="quote-price-row">
+                          <span className="quote-price">
+                            {formatMoney(pendingQuote.price, localCurrency)}
+                          </span>
+                          <span
+                            className={`quote-change ${pendingQuote.changePct >= 0 ? 'is-up' : 'is-down'}`}
+                          >
+                            {signedText(pendingQuote.changePct)}%
+                          </span>
+                          <span className="quote-span">vs previous close</span>
+                        </p>
+                      )}
+                    </div>
+                  </header>
+                  <LoaderRow label={`Loading ${selectedTicker} history…`} />
                 </section>
               )}
 

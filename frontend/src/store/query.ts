@@ -386,6 +386,11 @@ export async function queryQuotes(symbols: string[]): Promise<Record<string, Quo
         out[symbol] = { price: newest.close, changePct: 0 };
       }
     }
+    // An empty answer is not an answer. A batch read that ran before the plan
+    // was ready used to be cached as "no quotes", and the same symbols then
+    // kept their dashes for the rest of the visit. Only a read that found at
+    // least one quote is worth remembering.
+    if (Object.keys(out).length === 0) return out;
     quotesCache.delete(cacheKey);
     quotesCache.set(cacheKey, out);
     while (quotesCache.size > MAX_CACHED_QUOTE_BATCHES) {
