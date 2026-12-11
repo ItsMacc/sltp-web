@@ -68,6 +68,15 @@
   }
 }
 
+.lab-hero-lede {
+  margin: 1.5rem 0 0; /* 24px */
+  max-width: 40rem; /* ≈640px */
+  color: var(--text-muted);
+  font-size: var(--text-lg);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
 .lab-hero-actions {
   display: flex;
   flex-wrap: wrap;
@@ -722,120 +731,218 @@
   border-top: 1px solid var(--border-subtle);
 }
 
-.lab-section-head {
+/* ---------- Section split ----------
+   The heading holds the left column and stays in view while the reader moves
+   down the content on the right. The same shape for both sections, so the
+   lower half of the page has one rhythm instead of two stacked lists. */
+
+.lab-split {
+  display: grid;
+  grid-template-columns: 18rem minmax(0, 1fr);
+  align-items: start;
+  gap: 2rem 3.5rem;
+}
+
+.lab-split-head {
+  position: sticky;
+  top: 6rem; /* clears the fixed header */
   display: flex;
   flex-direction: column;
-  gap: var(--space-sm);
-  max-width: 35rem; /* ≈560px */
+  gap: 0.75rem;
 }
 
-.lab-section-title {
-  margin: 0;
-  color: var(--text-primary);
-  font-family: var(--font-heading);
-  font-size: var(--text-xl); /* 28px */
-  font-weight: 400;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
+.lab-split-body {
+  min-width: 0;
 }
 
-/* ---------- The engine, as a spec sheet ----------
-   A hairline-ruled list, not cards: one question per row, a mono label on the
-   left and the answer on the right. This is the part a reader checks before
-   writing code, so it reads like a data-sheet, not a marketing block. */
+/* The report needs the whole width: three columns of metrics in the right
+   column alone left each one too narrow to read. Its heading becomes a
+   header row, title on the left and the one-line note beside it, and the
+   panel runs underneath at full width. */
+.lab-split-wide .lab-split-head {
+  grid-column: 1 / -1;
+  position: static;
+  display: grid;
+  grid-template-columns: 18rem minmax(0, 1fr);
+  align-items: end;
+  gap: 0.5rem 3.5rem;
+}
+
+.lab-split-wide .lab-eyebrow,
+.lab-split-wide .lab-split-title {
+  grid-column: 1;
+}
+
+.lab-split-wide .lab-split-text {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: end;
+  max-width: 34rem;
+}
+
+.lab-split-wide .lab-split-body {
+  grid-column: 1 / -1;
+  margin-top: 2rem;
+}
 
 .lab-eyebrow {
-  margin: 0 0 var(--space-xs);
+  margin: 0;
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 0.8125rem; /* 13px */
-  letter-spacing: 0.08em;
+  font-size: 0.75rem; /* 12px */
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
-.lab-spec-list {
-  margin: 2.5rem 0 0;
-  border-top: 1px solid var(--border-subtle);
+.lab-split-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-heading);
+  font-size: clamp(1.625rem, 2.4vw, 2rem); /* 26px to 32px */
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+  text-wrap: balance;
 }
 
-.lab-spec-row {
+.lab-split-text {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 1rem; /* 16px */
+  line-height: 1.6;
+}
+
+/* One quiet line under either body: an assumption the reader should not miss. */
+.lab-split-foot {
+  margin: 1.25rem 0 0;
+  max-width: 58ch;
+  color: var(--text-muted);
+  font-size: 0.9375rem; /* 15px */
+  line-height: 1.6;
+}
+
+/* ---------- The engine, as cards ----------
+   Six small cards, icon then label then answer. A card is the unit here
+   because each row is a separate rule, not a line in one table. */
+
+.lab-spec-grid {
   display: grid;
-  grid-template-columns: 10rem minmax(0, 1fr);
-  gap: 1.5rem 2.5rem;
-  padding: 1.5rem 0;
-  border-bottom: 1px solid var(--border-subtle);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lab-spec-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.875rem; /* 14px */
+  background: var(--bg-surface);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lab-spec-card:hover {
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-sm);
+  }
+}
+
+.lab-spec-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem; /* 32px */
+  height: 2rem;
+  margin-bottom: 0.25rem;
+  border-radius: 0.5rem;
+  background: var(--accent-muted);
+  color: var(--accent);
 }
 
 .lab-spec-label {
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: 0.9375rem; /* 15px */
-  line-height: 1.5;
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 1rem; /* 16px */
+  font-weight: 600;
+  line-height: 1.3;
 }
 
 .lab-spec-text {
   margin: 0;
-  max-width: 60ch;
-  color: var(--text-primary);
-  font-size: var(--text-base);
-  line-height: 1.65;
-}
-
-/* The one assumption under the list, quiet enough to belong to it. */
-.lab-spec-foot {
-  margin: 1.5rem 0 0;
-  max-width: 60ch;
   color: var(--text-muted);
-  font-size: var(--text-sm);
+  font-size: 0.9375rem; /* 15px */
   line-height: 1.6;
 }
 
-/* ---------- The report ----------
-   Three columns, the order a reader checks them: return, risk, trading. One
-   line per metric; the full definition belongs to the Results page. */
+/* ---------- The report, as one panel ----------
+   A single framed panel with three labelled columns, so it reads as a
+   product's output rather than another block of prose. */
 
-.lab-report-grid {
+.lab-report-panel {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 2.5rem;
-  margin-top: 2.5rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.875rem; /* 14px */
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+
+.lab-report-col {
+  padding: 1.25rem;
+  min-width: 0;
+}
+
+.lab-report-col + .lab-report-col {
+  border-left: 1px solid var(--border-subtle);
 }
 
 .lab-report-head {
-  margin: 0 0 0.75rem;
+  margin: 0 0 0.5rem;
   color: var(--accent);
   font-family: var(--font-mono);
-  font-size: 0.8125rem; /* 13px */
-  letter-spacing: 0.08em;
+  font-size: 0.75rem; /* 12px */
   font-weight: 400;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
 .lab-report-rows {
   margin: 0;
-  border-top: 1px solid var(--border-subtle);
 }
 
 .lab-report-row {
   display: flex;
   flex-direction: column;
   gap: 0.125rem;
-  padding: 0.875rem 0;
+  padding: 0.75rem 0;
   border-bottom: 1px solid var(--border-subtle);
+}
+
+.lab-report-row:last-child {
+  border-bottom: 0;
 }
 
 .lab-report-name {
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-size: 1rem; /* 16px */
+  font-size: 0.9375rem; /* 15px */
   font-weight: 600;
   line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .lab-report-text {
   margin: 0;
   color: var(--text-muted);
-  font-size: 0.9375rem; /* 15px */
+  font-size: 0.875rem; /* 14px */
   line-height: 1.5;
 }
 
@@ -876,6 +983,11 @@
 
   .lab-hero-title {
     max-width: 100%;
+  }
+
+  .lab-hero-lede {
+    font-size: var(--text-base);
+    line-height: 1.65;
   }
 
   /* Two actions of the same size, then the note as a footnote under them. */
@@ -968,16 +1080,39 @@
     padding-top: 3rem;
   }
 
-  /* The label sits above its answer, so both get the full width. */
-  .lab-spec-row {
+  /* The heading sits above its content, so the column rule disappears. */
+  .lab-split {
     grid-template-columns: minmax(0, 1fr);
-    gap: 0.5rem;
-    padding: 1.25rem 0;
+    gap: 1.75rem;
   }
 
-  .lab-report-grid {
+  .lab-split-head,
+  .lab-split-wide .lab-split-head {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .lab-split-wide .lab-split-text {
+    max-width: none;
+  }
+
+  .lab-split-wide .lab-split-body {
+    margin-top: 0;
+  }
+
+  .lab-spec-grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 2rem;
+  }
+
+  .lab-report-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lab-report-col + .lab-report-col {
+    border-left: 0;
+    border-top: 1px solid var(--border-subtle);
   }
 
 }

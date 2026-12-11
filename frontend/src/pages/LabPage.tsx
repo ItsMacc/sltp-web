@@ -1,8 +1,21 @@
 // LabPage.tsx — Lab home: a hero in the Home page's voice, the workspace
 // panel, and the notes that explain what a run returns. Workspaces are the
 // only thing the reader sees; their files sit inside and open together.
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ChevronDown, FileCode, Folder, Search, Trash2 } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  ArrowRight,
+  ArrowRightLeft,
+  Ban,
+  CalendarRange,
+  ChevronDown,
+  FileCode,
+  Folder,
+  Globe,
+  Percent,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   createLabStrategy,
@@ -72,29 +85,35 @@ function fileLabel(path: string): string {
    A spec sheet, not a features list. Each row answers one question a reader
    has before writing a strategy: what can I trade, on what bars, at what
    price, at what cost, and where does the model stop being real. */
-const SPEC: { label: string; text: string }[] = [
+const SPEC: { label: string; text: string; icon: ReactNode }[] = [
   {
     label: 'Universe',
+    icon: <Globe size={16} aria-hidden="true" />,
     text: 'Listings that still trade. When a ticker stops trading it is confirmed and archived out of the data, so no run can signal on it. The sample therefore lacks the companies that failed: treat a result as the optimistic case for the idea.',
   },
   {
     label: 'Bars',
+    icon: <CalendarRange size={16} aria-hidden="true" />,
     text: 'Daily open, high, low, close and volume from 1998, for US and international listings. Prices are split-adjusted, and cash dividends are paid into equity.',
   },
   {
     label: 'Fills',
+    icon: <ArrowRightLeft size={16} aria-hidden="true" />,
     text: 'An order fills at the next session\u2019s open, whole or not at all. Nothing fills on the bar that produced the signal.',
   },
   {
     label: 'Costs',
+    icon: <Percent size={16} aria-hidden="true" />,
     text: '0.05% slippage against your direction and a 0.1% fee, on every entry and exit. Both are already inside the recorded fill price.',
   },
   {
     label: 'Limits',
+    icon: <SlidersHorizontal size={16} aria-hidden="true" />,
     text: 'Long or short, with a maximum number of positions, lots per ticker and allocation per ticker. Exposure cannot exceed equity, so an order that would need borrowed money is refused.',
   },
   {
     label: 'Not modelled',
+    icon: <Ban size={16} aria-hidden="true" />,
     text: 'Intraday prices, partial fills, market impact beyond the fixed slippage rate, borrow fees and interest on cash. Splits are adjusted; dividends are the only action that pays.',
   },
 ];
@@ -431,6 +450,11 @@ export default function LabPage({ onNavigate }: LabPageProps) {
             <br className="lab-hero-break" />{' '}
           </h1>
 
+          <p className="lab-hero-lede">
+            Write the strategy in Python, run it on daily bars back to 1998, and read the result
+            in this tab.
+          </p>
+
           <div className="lab-hero-actions">
             <Button variant="primary" size="lg" className="lab-hero-new" onClick={() => startWizard()}>
               New strategy
@@ -635,57 +659,71 @@ export default function LabPage({ onNavigate }: LabPageProps) {
           </div>
         </section>
 
-        <section className="lab-section lab-spec" aria-labelledby="lab-spec-title">
-          <header className="lab-section-head">
+        <section className="lab-section lab-split" aria-labelledby="lab-spec-title">
+          <header className="lab-split-head">
             <p className="lab-eyebrow">Inside the engine</p>
-            <h2 id="lab-spec-title" className="lab-section-title">
-              What a run can trade, and where the model stops.
+            <h2 id="lab-spec-title" className="lab-split-title">
+              Built to keep a backtest honest.
             </h2>
+            <p className="lab-split-text">
+              What a run can buy and sell, at what price, and where the model stops matching the
+              market.
+            </p>
           </header>
 
-          <dl className="lab-spec-list">
-            {SPEC.map((row) => (
-              <div key={row.label} className="lab-spec-row">
-                <dt className="lab-spec-label">{row.label}</dt>
-                <dd className="lab-spec-text">{row.text}</dd>
-              </div>
-            ))}
-          </dl>
+          <div className="lab-split-body">
+            <ul className="lab-spec-grid">
+              {SPEC.map((row) => (
+                <li key={row.label} className="lab-spec-card">
+                  <span className="lab-spec-icon">{row.icon}</span>
+                  <h3 className="lab-spec-label">{row.label}</h3>
+                  <p className="lab-spec-text">{row.text}</p>
+                </li>
+              ))}
+            </ul>
 
-          <p className="lab-spec-foot">
-            Stops and targets are checked against the day&rsquo;s high and low. If one bar touches
-            both, the stop is the one that happened, and a gap through a level fills at the open.
-          </p>
+            <p className="lab-split-foot">
+              Stops and targets are checked against the day&rsquo;s high and low. If one bar
+              touches both, the stop is the one that happened, and a gap through a level fills at
+              the open.
+            </p>
+          </div>
         </section>
 
-        <section className="lab-section lab-report" aria-labelledby="lab-report-title">
-          <header className="lab-section-head">
+        <section className="lab-section lab-split lab-split-wide" aria-labelledby="lab-report-title">
+          <header className="lab-split-head">
             <p className="lab-eyebrow">Report</p>
-            <h2 id="lab-report-title" className="lab-section-title">
-              The curve, a benchmark, and the numbers that explain them.
+            <h2 id="lab-report-title" className="lab-split-title">
+              What comes back from a run.
             </h2>
+            <p className="lab-split-text">
+              The equity curve against a benchmark, and the figures behind them, saved with the
+              workspace.
+            </p>
           </header>
 
-          <div className="lab-report-grid">
-            {REPORT.map((group) => (
-              <div key={group.title} className="lab-report-group">
-                <h3 className="lab-report-head">{group.title}</h3>
-                <dl className="lab-report-rows">
-                  {group.rows.map((row) => (
-                    <div key={row.name} className="lab-report-row">
-                      <dt className="lab-report-name">{row.name}</dt>
-                      <dd className="lab-report-text">{row.text}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
-            ))}
-          </div>
+          <div className="lab-split-body">
+            <div className="lab-report-panel">
+              {REPORT.map((group) => (
+                <div key={group.title} className="lab-report-col">
+                  <h3 className="lab-report-head">{group.title}</h3>
+                  <dl className="lab-report-rows">
+                    {group.rows.map((row) => (
+                      <div key={row.name} className="lab-report-row">
+                        <dt className="lab-report-name">{row.name}</dt>
+                        <dd className="lab-report-text">{row.text}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
+            </div>
 
-          <p className="lab-spec-foot">
-            Costs are inside every fill, so the curve already paid for them. Compare it with the
-            benchmark to see what the trading added, and read the drawdown before the return.
-          </p>
+            <p className="lab-split-foot">
+              Costs are inside every fill, so the curve already paid for them. Compare it with the
+              benchmark to see what the trading added, and read the drawdown before the return.
+            </p>
+          </div>
         </section>
       </div>
 
