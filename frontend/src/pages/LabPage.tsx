@@ -7,10 +7,10 @@ import {
   ArrowRight,
   ChevronDown,
   Coins,
-  EyeOff,
   FileCode,
   Folder,
-  Percent,
+  History,
+  PieChart,
   Search,
   Trash2,
 } from 'lucide-react';
@@ -83,47 +83,43 @@ function fileLabel(path: string): string {
    A short lesson, not a feature wall. A reader should finish it knowing what
    the engine does, in what order, and where it is wrong about the market. */
 
-/* The four things that happen in a run, in the order they happen. */
+/* The three things a reader sets up before a run, in order. */
 const FLOW: { title: string; text: string }[] = [
   {
     title: 'Build the universe',
-    text: 'Before the first session the engine calls initialize_universe with the market as it stood on the start date. Your code names the tickers. If it needs history it does not have, the engine walks forward until the call succeeds.',
+    text: 'Choose every company your strategy can trade: US stocks, US ETFs, and stocks from 14 international markets. The engine checks that each name has history on your start date, and moves forward until it does.',
   },
   {
-    title: 'Run the day',
-    text: 'run_daily fires once, before any ticker, for work that must look the same to all of them: a ranking, a market filter, a shortlist. Then each ticker in the universe gets its signal in turn.',
+    title: 'Define your rules',
+    text: 'Write the rules that decide when to open a trade and when to close it. Use indicators on the daily bar, such as a moving average or a momentum rank, and set the exit rules you want.',
   },
   {
-    title: 'Fill the order',
-    text: 'An order written yesterday fills at today\u2019s open, whole or not at all. The risk manager checks the position, lot and allocation caps first, then slippage and the fee go into the price it records.',
-  },
-  {
-    title: 'Close the lot',
-    text: 'Stops, targets and your own exit rule are checked against the day\u2019s high and low. If one bar touches both levels the stop is the one that happened, and a gap through a level fills at the open.',
+    title: 'Custom execution settings',
+    text: 'Adjust how orders behave: fees, slippage, order size, and caps on how much one name can hold. The engine applies your settings and puts those costs inside the price it records.',
   },
 ];
 
-/* Four things a reader would otherwise expect to code themselves. */
+/* What the engine handles, so the reader does not code it. */
 const FEATURES: { title: string; text: string; icon: ReactNode }[] = [
-  {
-    title: 'No lookahead',
-    icon: <EyeOff size={16} aria-hidden="true" />,
-    text: 'Every hook sees bars up to the current day and no further. An indicator at day N is built from days 1 to N, so a result cannot lean on a price the strategy had not seen.',
-  },
-  {
-    title: 'Costs on both sides',
-    icon: <Percent size={16} aria-hidden="true" />,
-    text: 'Each entry and each exit pays 0.05% slippage against your direction and a 0.1% fee. Both sit inside the recorded fill price, so the equity curve already paid them.',
-  },
   {
     title: 'Long and short',
     icon: <ArrowLeftRight size={16} aria-hidden="true" />,
-    text: 'You set the maximum number of positions, lots per ticker and allocation per ticker. Exposure cannot exceed equity, so an order that would need borrowed money is refused and counted.',
+    text: 'Hold both directions, with the size you allow. A position cannot borrow more than your equity.',
   },
   {
-    title: 'Splits and dividends',
+    title: 'Split adjustments',
+    icon: <PieChart size={16} aria-hidden="true" />,
+    text: 'Prices are adjusted for splits, so a split never looks like a crash in your chart.',
+  },
+  {
+    title: 'Dividends',
     icon: <Coins size={16} aria-hidden="true" />,
-    text: 'Bars are split-adjusted, so a split does not look like a crash. Cash dividends are paid into equity, which matters for any strategy that holds for months.',
+    text: 'Cash dividends are paid into your account while a position is open.',
+  },
+  {
+    title: 'A record of each run',
+    icon: <History size={16} aria-hidden="true" />,
+    text: 'Every run keeps its own trades and results, so you can compare one idea with another.',
   },
 ];
 
@@ -657,11 +653,9 @@ export default function LabPage({ onNavigate }: LabPageProps) {
           </header>
 
           <ol className="lab-flow">
-            {FLOW.map((step, index) => (
+            {FLOW.map((step) => (
               <li key={step.title} className="lab-flow-step">
-                <span className="lab-flow-num" aria-hidden="true">
-                  {String(index + 1).padStart(2, '0')}
-                </span>
+                <span className="lab-flow-dot" aria-hidden="true" />
                 <h3 className="lab-flow-title">{step.title}</h3>
                 <p className="lab-flow-text">{step.text}</p>
               </li>
@@ -695,19 +689,18 @@ export default function LabPage({ onNavigate }: LabPageProps) {
               </ul>
 
               <div className="lab-bias">
-                <h4 className="lab-bias-title">Read the result as a best case</h4>
+                <h4 className="lab-bias-title">The data is not survivorship free</h4>
                 <p className="lab-bias-text">
-                  The universe holds the listings that still trade. When a company stops trading,
-                  its ticker is confirmed and archived out of the data, so no run can buy it, not
-                  even a run that would have bought it before it failed. The failures leave the
-                  sample, which lifts returns a little: barely in a short test, more over decades.
-                  The engine is honest about price and cost, but it cannot test a company that no
-                  longer exists.
+                  The universe holds the companies that still trade. When a company stops trading,
+                  it leaves the data, so no strategy can buy it, even one that would have bought
+                  it before it failed. Those losses never reach your result. Over a few years this
+                  adds little. Over decades it can add more.
                 </p>
                 <p className="lab-bias-text">
-                  So read a curve next to the benchmark and ask whether the edge survives the
-                  names that are missing. A strategy that only works by owning the winners that
-                  survived was never really tested.
+                  So take every result with care. Compare a curve with the benchmark, and ask
+                  whether the edge still holds once the names that are missing are counted. A
+                  strategy that only works by holding the winners that lived was never really
+                  tested.
                 </p>
               </div>
             </div>
