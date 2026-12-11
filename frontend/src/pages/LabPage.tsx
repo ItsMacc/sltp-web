@@ -3,17 +3,15 @@
 // only thing the reader sees; their files sit inside and open together.
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  ArrowLeftRight,
   ArrowRight,
-  ArrowRightLeft,
-  Ban,
-  CalendarRange,
   ChevronDown,
+  Coins,
+  EyeOff,
   FileCode,
   Folder,
-  Globe,
   Percent,
   Search,
-  SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -81,74 +79,61 @@ function fileLabel(path: string): string {
   return path.replace(/^workspace\//, '');
 }
 
-/* ---------- What the engine does and does not do ----------
-   A spec sheet, not a features list. Each row answers one question a reader
-   has before writing a strategy: what can I trade, on what bars, at what
-   price, at what cost, and where does the model stop being real. */
-const SPEC: { label: string; text: string; icon: ReactNode }[] = [
+/* ---------- About the engine ----------
+   A short lesson, not a feature wall. A reader should finish it knowing what
+   the engine does, in what order, and where it is wrong about the market. */
+
+/* The four things that happen in a run, in the order they happen. */
+const FLOW: { title: string; text: string }[] = [
   {
-    label: 'Universe',
-    icon: <Globe size={16} aria-hidden="true" />,
-    text: 'Listings that still trade. When a ticker stops trading it is confirmed and archived out of the data, so no run can signal on it. The sample therefore lacks the companies that failed: treat a result as the optimistic case for the idea.',
+    title: 'Build the universe',
+    text: 'Before the first session the engine calls initialize_universe with the market as it stood on the start date. Your code names the tickers. If it needs history it does not have, the engine walks forward until the call succeeds.',
   },
   {
-    label: 'Bars',
-    icon: <CalendarRange size={16} aria-hidden="true" />,
-    text: 'Daily open, high, low, close and volume from 1998, for US and international listings. Prices are split-adjusted, and cash dividends are paid into equity.',
+    title: 'Run the day',
+    text: 'run_daily fires once, before any ticker, for work that must look the same to all of them: a ranking, a market filter, a shortlist. Then each ticker in the universe gets its signal in turn.',
   },
   {
-    label: 'Fills',
-    icon: <ArrowRightLeft size={16} aria-hidden="true" />,
-    text: 'An order fills at the next session\u2019s open, whole or not at all. Nothing fills on the bar that produced the signal.',
+    title: 'Fill the order',
+    text: 'An order written yesterday fills at today\u2019s open, whole or not at all. The risk manager checks the position, lot and allocation caps first, then slippage and the fee go into the price it records.',
   },
   {
-    label: 'Costs',
-    icon: <Percent size={16} aria-hidden="true" />,
-    text: '0.05% slippage against your direction and a 0.1% fee, on every entry and exit. Both are already inside the recorded fill price.',
-  },
-  {
-    label: 'Limits',
-    icon: <SlidersHorizontal size={16} aria-hidden="true" />,
-    text: 'Long or short, with a maximum number of positions, lots per ticker and allocation per ticker. Exposure cannot exceed equity, so an order that would need borrowed money is refused.',
-  },
-  {
-    label: 'Not modelled',
-    icon: <Ban size={16} aria-hidden="true" />,
-    text: 'Intraday prices, partial fills, market impact beyond the fixed slippage rate, borrow fees and interest on cash. Splits are adjusted; dividends are the only action that pays.',
+    title: 'Close the lot',
+    text: 'Stops, targets and your own exit rule are checked against the day\u2019s high and low. If one bar touches both levels the stop is the one that happened, and a gap through a level fills at the open.',
   },
 ];
 
-/* ---------- What a run returns ----------
-   Three groups, the order a reader checks them: did it make money, how rough
-   was the ride, and what did the trading cost. One line each. The full
-   definition lives on the Results page in the docs. */
-const REPORT: { title: string; rows: { name: string; text: string }[] }[] = [
+/* Four things a reader would otherwise expect to code themselves. */
+const FEATURES: { title: string; text: string; icon: ReactNode }[] = [
   {
-    title: 'Return',
-    rows: [
-      { name: 'CAGR', text: 'Yearly growth, annualised.' },
-      { name: 'Unrealized', text: 'Profit still open on the last day.' },
-    ],
+    title: 'No lookahead',
+    icon: <EyeOff size={16} aria-hidden="true" />,
+    text: 'Every hook sees bars up to the current day and no further. An indicator at day N is built from days 1 to N, so a result cannot lean on a price the strategy had not seen.',
   },
   {
-    title: 'Risk',
-    rows: [
-      { name: 'Sharpe', text: 'Return per unit of total risk.' },
-      { name: 'Sortino', text: 'Return per unit of downside risk.' },
-      { name: 'PSR', text: 'Chance the Sharpe is real, not luck.' },
-      { name: 'Max drawdown', text: 'Worst fall from a peak.' },
-    ],
+    title: 'Costs on both sides',
+    icon: <Percent size={16} aria-hidden="true" />,
+    text: 'Each entry and each exit pays 0.05% slippage against your direction and a 0.1% fee. Both sit inside the recorded fill price, so the equity curve already paid them.',
   },
   {
-    title: 'Trading',
-    rows: [
-      { name: 'Turnover', text: 'Value traded per year, as a share of equity.' },
-      { name: 'Cost drag', text: 'Return given up to costs each year.' },
-      { name: 'Total cost', text: 'Fees and slippage since the start.' },
-      { name: 'Win rate', text: 'Share of closed trades in profit.' },
-      { name: 'Expectancy', text: 'Average result per closed trade.' },
-    ],
+    title: 'Long and short',
+    icon: <ArrowLeftRight size={16} aria-hidden="true" />,
+    text: 'You set the maximum number of positions, lots per ticker and allocation per ticker. Exposure cannot exceed equity, so an order that would need borrowed money is refused and counted.',
   },
+  {
+    title: 'Splits and dividends',
+    icon: <Coins size={16} aria-hidden="true" />,
+    text: 'Bars are split-adjusted, so a split does not look like a crash. Cash dividends are paid into equity, which matters for any strategy that holds for months.',
+  },
+];
+
+/* What the model does not do. Each line is a reader's possible assumption. */
+const LIMITS: string[] = [
+  'Intraday prices. Every decision uses the daily bar.',
+  'Partial fills. An order fills whole or not at all.',
+  'Market impact. The fixed slippage is the only cost of size.',
+  'Borrow fees on a short, and interest on idle cash.',
+  'Corporate actions other than dividends.',
 ];
 
 /* ---------- Docs pages in reading order ---------- */
@@ -659,70 +644,73 @@ export default function LabPage({ onNavigate }: LabPageProps) {
           </div>
         </section>
 
-        <section className="lab-section lab-split" aria-labelledby="lab-spec-title">
-          <header className="lab-split-head">
-            <p className="lab-eyebrow">Inside the engine</p>
-            <h2 id="lab-spec-title" className="lab-split-title">
-              Built to keep a backtest honest.
-            </h2>
-            <p className="lab-split-text">
-              What a run can buy and sell, at what price, and where the model stops matching the
-              market.
+        <section className="lab-section lab-about" aria-labelledby="lab-about-title">
+          <header className="lab-about-head">
+            <p className="lab-eyebrow">The engine</p>
+            <h2 id="lab-about-title" className="lab-about-title">About the engine</h2>
+            <p className="lab-about-lede">
+              A backtest here is a daily simulation that walks the calendar one session at a time.
+              It calls your code with the bars that have already closed and keeps the books itself:
+              cash, lots, stops, dividends and costs. You write the idea. It does the accounting,
+              and it refuses the shortcuts that make a bad idea look good.
             </p>
           </header>
 
-          <div className="lab-split-body">
-            <ul className="lab-spec-grid">
-              {SPEC.map((row) => (
-                <li key={row.label} className="lab-spec-card">
-                  <span className="lab-spec-icon">{row.icon}</span>
-                  <h3 className="lab-spec-label">{row.label}</h3>
-                  <p className="lab-spec-text">{row.text}</p>
-                </li>
-              ))}
-            </ul>
+          <ol className="lab-flow">
+            {FLOW.map((step, index) => (
+              <li key={step.title} className="lab-flow-step">
+                <span className="lab-flow-num" aria-hidden="true">
+                  {String(index + 1).padStart(2, '0')}
+                </span>
+                <h3 className="lab-flow-title">{step.title}</h3>
+                <p className="lab-flow-text">{step.text}</p>
+              </li>
+            ))}
+          </ol>
 
-            <p className="lab-split-foot">
-              Stops and targets are checked against the day&rsquo;s high and low. If one bar
-              touches both, the stop is the one that happened, and a gap through a level fills at
-              the open.
-            </p>
-          </div>
-        </section>
-
-        <section className="lab-section lab-split lab-split-wide" aria-labelledby="lab-report-title">
-          <header className="lab-split-head">
-            <p className="lab-eyebrow">Report</p>
-            <h2 id="lab-report-title" className="lab-split-title">
-              What comes back from a run.
-            </h2>
-            <p className="lab-split-text">
-              The equity curve against a benchmark, and the figures behind them, saved with the
-              workspace.
-            </p>
-          </header>
-
-          <div className="lab-split-body">
-            <div className="lab-report-panel">
-              {REPORT.map((group) => (
-                <div key={group.title} className="lab-report-col">
-                  <h3 className="lab-report-head">{group.title}</h3>
-                  <dl className="lab-report-rows">
-                    {group.rows.map((row) => (
-                      <div key={row.name} className="lab-report-row">
-                        <dt className="lab-report-name">{row.name}</dt>
-                        <dd className="lab-report-text">{row.text}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </div>
-              ))}
+          <div className="lab-about-grid">
+            <div>
+              <h3 className="lab-about-sub">What it does for you</h3>
+              <ul className="lab-features">
+                {FEATURES.map((feature) => (
+                  <li key={feature.title} className="lab-feature">
+                    <span className="lab-feature-icon">{feature.icon}</span>
+                    <div>
+                      <h4 className="lab-feature-title">{feature.title}</h4>
+                      <p className="lab-feature-text">{feature.text}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             </div>
 
-            <p className="lab-split-foot">
-              Costs are inside every fill, so the curve already paid for them. Compare it with the
-              benchmark to see what the trading added, and read the drawdown before the return.
-            </p>
+            <div>
+              <h3 className="lab-about-sub">What it leaves out</h3>
+              <ul className="lab-limits">
+                {LIMITS.map((limit) => (
+                  <li key={limit} className="lab-limit">
+                    {limit}
+                  </li>
+                ))}
+              </ul>
+
+              <div className="lab-bias">
+                <h4 className="lab-bias-title">Read the result as a best case</h4>
+                <p className="lab-bias-text">
+                  The universe holds the listings that still trade. When a company stops trading,
+                  its ticker is confirmed and archived out of the data, so no run can buy it, not
+                  even a run that would have bought it before it failed. The failures leave the
+                  sample, which lifts returns a little: barely in a short test, more over decades.
+                  The engine is honest about price and cost, but it cannot test a company that no
+                  longer exists.
+                </p>
+                <p className="lab-bias-text">
+                  So read a curve next to the benchmark and ask whether the edge survives the
+                  names that are missing. A strategy that only works by owning the winners that
+                  survived was never really tested.
+                </p>
+              </div>
+            </div>
           </div>
         </section>
       </div>
