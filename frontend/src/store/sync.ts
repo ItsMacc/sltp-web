@@ -685,12 +685,79 @@ async function rememberStorageCap(): Promise<void> {
   }
 }
 
+/**
+ * Files that failed to store, remembered across visits. A refused write fails
+ * in the same place every time, so re-downloading the same 66MB bundle on each
+ * reload spends a reader's data for nothing. The note expires, and the retry
+ * button clears it, so a fixed disk is picked up without a manual reset.
+ */
+const FAILED_FILES_KEY = 'sltp_failed_files';
+const FAILED_FILES_TTL_MS = 6 * 60 * 60 * 1000;
+
+interface FailedFiles {
+  version: string;
+  at: number;
+  keys: string[];
+}
+
+function readFailedFiles(): FailedFiles | null {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(FAILED_FILES_KEY) ?? 'null') as
+      | FailedFiles
+      | null;
+    if (!raw || typeof raw.at !== 'number' || !Array.isArray(raw.keys)) return null;
+    if (Date.now() - raw.at > FAILED_FILES_TTL_MS) {
+      window.localStorage.removeItem(FAILED_FILES_KEY);
+      return null;
+    }
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+/** Adds one key to the note, keeping the ones that already failed. */
+function rememberFailedFile(key: string): void {
+  try {
+    const version = manifestCache?.version ?? '';
+    const known = readFailedFiles();
+    const keys = new Set(known && known.version === version ? known.keys : []);
+    keys.add(key);
+    window.localStorage.setItem(
+      FAILED_FILES_KEY,
+      JSON.stringify({ version, at: Date.now(), keys: [...keys] }),
+    );
+  } catch {
+    // A full quota is no place to write a note about a full quota.
+  }
+}
+
+/** Drops the note: the reader asked for a retry, or the cache was rebuilt. */
+function clearFailedFiles(): void {
+  try {
+    window.localStorage.removeItem(FAILED_FILES_KEY);
+  } catch {
+    // Nothing to clear.
+  }
+}
+
 /** True for the DOMException a full disk or quota raises. */
 function isQuotaError(error: unknown): boolean {
   return (
     error instanceof DOMException &&
     (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED')
   );
+}
+
+/**
+ * WebKit answers a refused large write with a generic `UnknownError`
+ * ("unknown transient reason, e.g. out of memory"), which is what a full disk
+ * looks like there. Reading it as a network error made the same 66MB bundle
+ * download again on every visit, so it is treated as storage pressure: the
+ * ceiling is remembered and the retry stops.
+ */
+function isWriteRefusal(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'UnknownError' && isWebKit();
 }
 
 /**
@@ -747,6 +814,9 @@ async function storeFile(file: ManifestFile, track = true): Promise<void> {
   // failed attempt can take back exactly its own share and leave the other
   // downloads' progress alone.
   let added = 0;
+  // A file kept in memory is not on disk, so the size check below must not
+  // judge it and it must not count as loaded.
+  let keptInMemory = false;
   const count = (bytes: number): void => {
     received += bytes;
     added += bytes;
@@ -792,7 +862,7 @@ async function storeFile(file: ManifestFile, track = true): Promise<void> {
   } catch (error) {
     // A full browser is not a write path problem: report it as itself, so the
     // page can say "free some space" instead of looping on the same bytes.
-    if (isQuotaError(error)) {
+    if (isQuotaError(error) || isWriteRefusal(error)) {
       await rememberStorageCap();
       throw new StorageFullError(file.key);
     }
@@ -808,7 +878,7 @@ async function storeFile(file: ManifestFile, track = true): Promise<void> {
     try {
       await writeWithSyncAccess(file.key, url, count);
     } catch (writeError) {
-      if (isQuotaError(writeError)) {
+      if (isQuotaError(writeError) || isWriteRefusal(writeError)) {
         await rememberStorageCap();
         throw new StorageFullError(file.key);
       }
@@ -818,7 +888,11 @@ async function storeFile(file: ManifestFile, track = true): Promise<void> {
       const retry = await fetch(url, { cache: 'no-store' });
       if (!retry.ok) throw new Error(`Download failed (${retry.status}): ${file.key}`);
       const blob = await retry.blob();
+      // A refused write can leave a 0-byte file behind. Delete it first, or
+      // the size check below rejects the file the memory copy just answered.
+      await deleteFile(file.key);
       await putFileInMemory(file.key, blob);
+      keptInMemory = true;
       received = blob.size;
       added = 0;
       setStatus({
@@ -831,19 +905,21 @@ async function storeFile(file: ManifestFile, track = true): Promise<void> {
   // body under a versioned URL. Presence is not freshness, so check the length
   // that actually landed. A mismatch used to survive as a silent loop that
   // deleted and re-fetched the same file on every reload.
-  const stored = await fileSize(file.key);
-  if (stored !== file.bytes) {
-    const message = `${file.key} is ${stored ?? 0} bytes on this device; the dataset publishes ${file.bytes}.`;
-    setStatus({ bytesLoaded: Math.max(0, status.bytesLoaded - added), error: message });
-    added = 0;
-    throw new Error(`Incomplete write: ${message}`);
+  if (!keptInMemory) {
+    const stored = await fileSize(file.key);
+    if (stored !== file.bytes) {
+      const message = `${file.key} is ${stored ?? 0} bytes on this device; the dataset publishes ${file.bytes}.`;
+      setStatus({ bytesLoaded: Math.max(0, status.bytesLoaded - added), error: message });
+      added = 0;
+      throw new Error(`Incomplete write: ${message}`);
+    }
+    // Streams rarely report the manifest's exact byte count; reconcile so the
+    // bar lands on 100% instead of hovering near it.
+    setStatus({
+      bytesLoaded: status.bytesLoaded + Math.max(0, file.bytes - received),
+    });
+    if (track) markLoaded(file.key);
   }
-  // Streams rarely report the manifest's exact byte count; reconcile so the
-  // bar lands on 100% instead of hovering near it.
-  setStatus({
-    bytesLoaded: status.bytesLoaded + Math.max(0, file.bytes - received),
-  });
-  if (track) markLoaded(file.key);
 }
 
 /** True when the file on disk already matches the manifest's byte count. */
@@ -876,6 +952,10 @@ async function fetchFiles(files: ManifestFile[]): Promise<string[]> {
       try {
         await downloadFile(file);
       } catch (error) {
+        // Remember the key so the next visit does not pull the same bytes
+        // again. An on-demand read still tries: it asks for one file, not the
+        // whole plan.
+        rememberFailedFile(file.key);
         failures.push(
           error instanceof Error ? error.message : `Could not fetch ${file.key}`,
         );
@@ -1204,6 +1284,7 @@ export async function repairMarketData(): Promise<void> {
   await removeDir('BARS');
   await deleteFile('version.txt');
   await deleteFile('__version.txt');
+  clearFailedFiles();
   await resyncMarketData();
 }
 
@@ -1224,6 +1305,7 @@ let planDownload: Promise<void> | null = null;
 export function prefetchOlder(force = false): Promise<void> {
   if (force) {
     clearStorageCap();
+    clearFailedFiles();
     storageExhausted = false;
   }
   if (planDownload) return planDownload;
@@ -1255,10 +1337,28 @@ async function downloadPlanFiles(): Promise<void> {
     });
     return;
   }
+  // A file that failed to store in the last six hours is not pulled again on
+  // this visit: the write fails in the same place, and the reader pays for the
+  // same bytes twice. The retry button clears the note.
+  const remembered = readFailedFiles();
+  const skip =
+    remembered && remembered.version === manifest.version
+      ? new Set(remembered.keys)
+      : new Set<string>();
+  const retryable = remaining.filter((key) => !skip.has(key));
+  const skipped = remaining.length - retryable.length;
+  if (retryable.length === 0) {
+    setStatus({
+      phase: 'ready',
+      olderDeferred: true,
+      error: `${skipped} market file${skipped === 1 ? '' : 's'} would not store on this device last time. Free some space, then try again.`,
+    });
+    return;
+  }
   setStatus({ phase: 'prefetch', olderDeferred: false });
   // Smallest file first: on a disk that takes one block but not both, the
   // one that fits is the one that stays, instead of a failed write each boot.
-  const entries = remaining
+  const entries = retryable
     .map((key) => manifest.files.find((f) => f.key === key))
     .filter((entry): entry is ManifestFile => entry !== undefined)
     .sort((a, b) => a.bytes - b.bytes);

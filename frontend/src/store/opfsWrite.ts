@@ -39,8 +39,11 @@ function ensureWorker(): Worker | null {
       pending.delete(id);
       if (kind === 'done') job.resolve();
       else if (kind === 'unsupported') job.reject(new Error('no sync access handle'));
-      else if (event.data.name === 'QuotaExceededError') {
-        job.reject(new DOMException(event.data.message ?? 'Storage is full', 'QuotaExceededError'));
+      else if (event.data.name) {
+        // Keep the DOMException name: a full disk and WebKit's generic
+        // `UnknownError` refusal are told apart by name, and a plain Error
+        // would hide both.
+        job.reject(new DOMException(event.data.message ?? 'OPFS write failed', event.data.name));
       } else job.reject(new Error(event.data.message ?? 'OPFS write failed'));
     };
     worker.onerror = () => {

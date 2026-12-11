@@ -41,15 +41,23 @@ function reply(message: Reply): void {
 
 async function write({ id, url, path }: Job): Promise<void> {
   let access: SyncAccess | null = null;
+  let dir: FileSystemDirectoryHandle | null = null;
+  let name: string | null = null;
   try {
     const root = await navigator.storage.getDirectory();
     const parts = path.split('/').filter(Boolean);
-    const name = parts.pop();
+    name = parts.pop() ?? null;
     if (!name) throw new Error(`bad path: ${path}`);
-    let dir = root;
+    dir = root;
     for (const part of parts) {
       dir = await dir.getDirectoryHandle(part, { create: true });
     }
+    // Fetch before the file exists. A handle created first leaves a 0-byte
+    // file behind when the fetch or the write fails, and the next boot then
+    // reports "0 bytes" instead of the real reason.
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok || !res.body) throw new Error(`Download failed (${res.status})`);
+
     const handle = await dir.getFileHandle(name, { create: true });
     const create = (
       handle as unknown as {
@@ -61,9 +69,6 @@ async function write({ id, url, path }: Job): Promise<void> {
       return;
     }
     access = await create.call(handle);
-
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok || !res.body) throw new Error(`Download failed (${res.status})`);
 
     const reader = res.body.getReader();
     let offset = 0;
@@ -85,8 +90,17 @@ async function write({ id, url, path }: Job): Promise<void> {
   } catch (error) {
     try {
       access?.close();
-      } catch {
+    } catch {
       // A handle that already failed is not worth another error.
+    }
+    // Remove the empty file this job created, so the cache never holds a
+    // 0-byte bundle that the size check has to reject on the next boot.
+    if (dir && name) {
+      try {
+        await dir.removeEntry(name);
+      } catch {
+        // Nothing was created, or it is already gone.
+      }
     }
     reply({
       id,
