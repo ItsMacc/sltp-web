@@ -68,97 +68,67 @@ function fileLabel(path: string): string {
   return path.replace(/^workspace\//, '');
 }
 
-/* ---------- Rules the engine applies for you ---------- */
-const FACTS: { title: string; text: string }[] = [
+/* ---------- What the engine does and does not do ----------
+   A spec sheet, not a features list. Each row answers one question a reader
+   has before writing a strategy: what can I trade, on what bars, at what
+   price, at what cost, and where does the model stop being real. */
+const SPEC: { label: string; text: string }[] = [
   {
-    title: 'Next-open fills',
-    text: "A signal is computed from a bar that has already closed, so the trade happens at the next open. Monday's close produces a Tuesday-open fill, never a Monday price. That short delay is the honest cost of acting on a completed bar.",
+    label: 'Universe',
+    text: 'Listings that still trade. When a ticker stops trading it is confirmed and archived out of the data, so no run can signal on it. The sample therefore lacks the companies that failed: treat a result as the optimistic case for the idea.',
   },
   {
-    title: 'No lookahead',
-    text: 'Your code only sees bars up to and including the current day. Indicators are computed causally, so the value at day N is built from days 1 to N and nothing after. Without that rule a backtest is not a test, only a memory of the answer.',
+    label: 'Bars',
+    text: 'Daily open, high, low, close and volume from 1998, for US and international listings. Prices are split-adjusted, and cash dividends are paid into equity.',
   },
   {
-    title: 'Trading costs',
-    text: 'Every fill pays 0.05% of slippage that always moves against you, plus a 0.1% fee. An entry and its exit each pay both, so a round trip starts a little behind before the price has done anything. Do not add your own costs on top of these.',
+    label: 'Fills',
+    text: 'An order fills at the next session\u2019s open, whole or not at all. Nothing fills on the bar that produced the signal.',
   },
   {
-    title: 'Equity-based sizing',
-    text: 'The book starts at 100.00, and an allocation is a fraction of current equity rather than a fixed amount of money.',
+    label: 'Costs',
+    text: '0.05% slippage against your direction and a 0.1% fee, on every entry and exit. Both are already inside the recorded fill price.',
   },
   {
-    title: 'A day to prepare',
-    text: "run_daily runs once per day, before any ticker is read, which is where you compute things that must be identical for every stock: a ranking, a market filter, today's shortlist. It receives only the date, so it cannot peek at the day's close. Whatever it stores is what the signals then use.",
+    label: 'Limits',
+    text: 'Long or short, with a maximum number of positions, lots per ticker and allocation per ticker. Exposure cannot exceed equity, so an order that would need borrowed money is refused.',
   },
   {
-    title: 'Position limits',
-    text: 'You can go long or short, and set the maximum number of positions, lots per ticker and allocation per ticker. Total exposure cannot exceed equity, so the engine refuses an order that would need borrowed money.',
+    label: 'Not modelled',
+    text: 'Intraday prices, partial fills, market impact beyond the fixed slippage rate, borrow fees and interest on cash. Splits are adjusted; dividends are the only action that pays.',
   },
 ];
 
-/* ---------- What a run returns ---------- */
-
-/* Each metric gets a name, its full form where the short name hides one, a
-   one-line note for scanning, and a paragraph for the reader who wants the
-   definition. The note is what the eye lands on first; the paragraph explains
-   what the number is made of and how to read it. */
-const METRICS: { name: string; full?: string; note: string; text: string }[] = [
+/* ---------- What a run returns ----------
+   Three groups, the order a reader checks them: did it make money, how rough
+   was the ride, and what did the trading cost. One line each. The full
+   definition lives on the Results page in the docs. */
+const REPORT: { title: string; rows: { name: string; text: string }[] }[] = [
   {
-    name: 'CAGR',
-    full: 'Compound Annual Growth Rate',
-    note: 'Yearly growth rate',
-    text: "The annualised geometric growth rate of your strategy's equity over the whole backtest. It smooths the run into one yearly figure, which makes strategies of different lengths comparable and lets you set the result against a market benchmark.",
+    title: 'Return',
+    rows: [
+      { name: 'CAGR', text: 'Yearly growth, annualised.' },
+      { name: 'Unrealized', text: 'Profit still open on the last day.' },
+    ],
   },
   {
-    name: 'Sharpe Ratio',
-    note: 'Return per unit of total risk',
-    text: 'Return earned above the baseline, divided by the volatility taken to earn it. A higher number means the strategy produced cleaner returns rather than simply carrying more market exposure, which is why it is the first ratio to read.',
+    title: 'Risk',
+    rows: [
+      { name: 'Sharpe', text: 'Return per unit of total risk.' },
+      { name: 'Sortino', text: 'Return per unit of downside risk.' },
+      { name: 'PSR', text: 'Chance the Sharpe is real, not luck.' },
+      { name: 'Max drawdown', text: 'Worst fall from a peak.' },
+    ],
   },
   {
-    name: 'Sortino Ratio',
-    note: 'Return per unit of downside risk',
-    text: 'A modification of the Sharpe ratio that counts only downside volatility. Upward moves are ignored, so a strategy is not penalised for large gains, and the score reflects the drops you would actually have sat through.',
-  },
-  {
-    name: 'Probabilistic Sharpe Ratio',
-    full: 'PSR',
-    note: 'Chance the Sharpe is real, not luck',
-    text: 'The probability that the measured Sharpe genuinely beats a baseline of 1.0. It adjusts for non-normal distributions, skew, fat tails and sample size, so a short run needs a much higher Sharpe to earn the same confidence. It is the check against a result that is only luck.',
-  },
-  {
-    name: 'Max Drawdown',
-    note: 'Largest fall from a peak',
-    text: 'The largest peak-to-trough decline in total equity before a new peak is reached. It is the worst stretch the account would have held through, and it sets the boundary on how much risk the strategy actually carried.',
-  },
-  {
-    name: 'Turnover',
-    note: 'How much the book traded, annualized',
-    text: 'The value bought and sold, divided by average equity and annualized. A 100% reading means one full equity value was traded in a year. It measures activity rather than skill, and it is the first thing to read before judging a trading-cost number.',
-  },
-  {
-    name: 'Cost Drag',
-    note: 'Annualized fees plus slippage',
-    text: 'The yearly return given up to fees and slippage, expressed as a percentage of average equity. It is already inside the equity curve, so it is a reporting measure, not another deduction. Compare it with CAGR to see how much of the return trading consumed.',
-  },
-  {
-    name: 'Total Trading Cost',
-    note: 'Fees plus slippage since the start',
-    text: 'The cumulative fees and slippage paid over the run, in index points. It shows the absolute bill behind the annualized cost drag, and it grows with both turnover and the size of the book.',
-  },
-  {
-    name: 'Win Rate',
-    note: 'Share of closed trades that made money',
-    text: 'The share of closed positions that finished in profit: winning trades divided by total executed trades. Read it next to the size of the average win and the average loss, because a high hit rate with large losers still loses money.',
-  },
-  {
-    name: 'Expectancy',
-    note: 'Average result per closed trade',
-    text: 'The average result of one closed trade, combining the win rate with the average win-to-loss ratio. A positive expectancy is what makes a system viable over many trades; a negative one means the wins do not cover the losses and the costs.',
-  },
-  {
-    name: 'Unrealized Profit',
-    note: 'Open profit on the last day',
-    text: 'The profit or loss still open on the final day of the run: positions bought and not yet sold, marked at the last close. It is paper only until the trade is closed, so it shows how much of the result is still exposed.',
+    title: 'Trading',
+    rows: [
+      { name: 'Turnover', text: 'Value traded per year, as a share of equity.' },
+      { name: 'Cost drag', text: 'Return given up to costs each year.' },
+      { name: 'Total cost', text: 'Fees and slippage since the start.' },
+      { name: 'Win rate', text: 'Share of closed trades in profit.' },
+      { name: 'Expectancy', text: 'Average result per closed trade.' },
+    ],
   },
 ];
 
@@ -461,10 +431,6 @@ export default function LabPage({ onNavigate }: LabPageProps) {
             <br className="lab-hero-break" />{' '}
           </h1>
 
-          <p className="lab-hero-lede">
-            The Lab gives you a workspace, its files and an editor, and Python runs right here in the browser. Write a Strategy, hit Run, and the engine backtests it and saves the report for you.
-          </p>
-
           <div className="lab-hero-actions">
             <Button variant="primary" size="lg" className="lab-hero-new" onClick={() => startWizard()}>
               New strategy
@@ -669,60 +635,57 @@ export default function LabPage({ onNavigate }: LabPageProps) {
           </div>
         </section>
 
-        <section className="lab-section" aria-labelledby="lab-engine">
+        <section className="lab-section lab-spec" aria-labelledby="lab-spec-title">
           <header className="lab-section-head">
-            <h2 id="lab-engine" className="lab-section-title">What the engine handles</h2>
-            <p className="lab-section-lede">These rules are built in, so you do not code them yourself.</p>
+            <p className="lab-eyebrow">Inside the engine</p>
+            <h2 id="lab-spec-title" className="lab-section-title">
+              What a run can trade, and where the model stops.
+            </h2>
           </header>
 
-          <ul className="lab-facts">
-            {FACTS.map((fact) => (
-              <li key={fact.title} className="lab-fact">
-                <h3 className="lab-fact-title">{fact.title}</h3>
-                <p className="lab-fact-text">{fact.text}</p>
-              </li>
+          <dl className="lab-spec-list">
+            {SPEC.map((row) => (
+              <div key={row.label} className="lab-spec-row">
+                <dt className="lab-spec-label">{row.label}</dt>
+                <dd className="lab-spec-text">{row.text}</dd>
+              </div>
             ))}
-          </ul>
+          </dl>
 
-          <p className="lab-engine-note">
-            <strong>Worst-case outcomes are assumed.</strong> If one bar touches both your stop
-            and your target, the stop is the one taken. If the price gaps through a level, the
-            fill is at the open, which can be worse than the level you set.
-          </p>
-
-          <p className="lab-engine-note">
-            <strong>The universe is the listings that still exist.</strong> A ticker that stops
-            trading is confirmed, then archived out of the data, so no run trades it. That leaves
-            backtests slightly prone to survivorship bias, since the companies that failed are not
-            in the sample. Read a result as an optimistic case for the idea, not a replay of every
-            stock that was listed at the time.
+          <p className="lab-spec-foot">
+            Stops and targets are checked against the day&rsquo;s high and low. If one bar touches
+            both, the stop is the one that happened, and a gap through a level fills at the open.
           </p>
         </section>
 
-        <section className="lab-section" aria-labelledby="lab-results">
+        <section className="lab-section lab-report" aria-labelledby="lab-report-title">
           <header className="lab-section-head">
-            <h2 id="lab-results" className="lab-section-title">What each run returns</h2>
-            <p className="lab-section-lede">
-              Every backtest returns more than a final number: an equity curve, the same money
-              placed in a benchmark to compare against, and the figures below, which describe
-              the path the account took and what it cost to take it.
-            </p>
+            <p className="lab-eyebrow">Report</p>
+            <h2 id="lab-report-title" className="lab-section-title">
+              The curve, a benchmark, and the numbers that explain them.
+            </h2>
           </header>
 
-          <ul className="lab-metrics">
-            {METRICS.map((metric) => (
-              <li key={metric.name} className="lab-metric">
-                <h3 className="lab-metric-name">
-                  {metric.name}
-                  {metric.full ? (
-                    <span className="lab-metric-full"> ({metric.full})</span>
-                  ) : null}
-                </h3>
-                <p className="lab-metric-note">{metric.note}</p>
-                <p className="lab-metric-text">{metric.text}</p>
-              </li>
+          <div className="lab-report-grid">
+            {REPORT.map((group) => (
+              <div key={group.title} className="lab-report-group">
+                <h3 className="lab-report-head">{group.title}</h3>
+                <dl className="lab-report-rows">
+                  {group.rows.map((row) => (
+                    <div key={row.name} className="lab-report-row">
+                      <dt className="lab-report-name">{row.name}</dt>
+                      <dd className="lab-report-text">{row.text}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
             ))}
-          </ul>
+          </div>
+
+          <p className="lab-spec-foot">
+            Costs are inside every fill, so the curve already paid for them. Compare it with the
+            benchmark to see what the trading added, and read the drawdown before the return.
+          </p>
         </section>
       </div>
 
