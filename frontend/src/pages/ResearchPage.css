@@ -551,7 +551,7 @@
 .quote-naming {
   display: flex;
   align-items: baseline;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: var(--space-sm);
   min-width: 0;
 }
@@ -620,10 +620,11 @@
   color: var(--text-secondary);
 }
 
-/* Venue line under a foreign ticker: exchange · country. It sits in the same
-   row as the name, so it stays on one line and truncates; a wrapped venue
-   pushed the price down on long company names only. */
+/* Venue line under a foreign ticker: exchange · country. It always takes its
+   own line, so a long company name truncates on the line above instead of
+   squeezing the venue into an ellipsis. */
 .quote-venue {
+  flex-basis: 100%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

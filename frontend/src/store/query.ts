@@ -16,7 +16,6 @@
 import type { Bar } from '../components/Chart';
 import type { FxTable } from './parquet';
 import {
-  bootMarketSync,
   ensureFile,
   ensureManifest,
   FX_KEY,
@@ -336,7 +335,12 @@ export async function queryQuotes(symbols: string[]): Promise<Record<string, Quo
   const inflight = batchInflight.get(cacheKey);
   if (inflight) return inflight;
   const promise = (async () => {
-    await bootMarketSync();
+    // The manifest only. Waiting for the boot used to mean waiting for the
+    // whole plan download, so on a cold device every row sat on a dash until
+    // 370MB had landed, while the chart beside it already worked. A quote
+    // needs the recent tail, and queryFileQuotes reads it from disk or by
+    // Range, so the download can carry on in the background.
+    await ensureManifest();
     const manifest = getManifest();
     if (!manifest) return {};
     const barKeys = chunkKeysForRange().slice(0, MAX_QUOTE_FILES);
