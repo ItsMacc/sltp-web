@@ -7,9 +7,10 @@
 //                 published the old one is deleted, so disk use stays flat.
 //   Full archive  every block, so a chart or a backtest can reach 1998.
 //
-// A plan is a storage promise, not a download: bundles arrive when a chart or
-// a run needs them (see sync.ensureFilesForRange). The plan's floor is the
-// oldest session it allows, and every date control uses that floor.
+// A plan is downloaded whole at boot (see sync.prefetchOlder), so a chart or a
+// backtest reads what is already on disk and never waits for a file. The
+// plan's floor is the oldest session it allows, and every date control uses
+// that floor.
 
 export type DataPlan = 'basic' | 'complete';
 

@@ -144,8 +144,8 @@ export default function DataPlanDialog({ plan, currentPlan, onClose }: DataPlanD
             </p>
           ) : (
             <p className="data-plan-note">
-              Full archive can reach 1998. Older years are not all downloaded now: a chart reads
-              just its ticker, and a backtest downloads only the years its dates cover.
+              Full archive keeps every block back to 1998 on this device. It downloads once, so a
+              backtest over any dates starts at once.
             </p>
           )}
 
@@ -158,7 +158,7 @@ export default function DataPlanDialog({ plan, currentPlan, onClose }: DataPlanD
                 ? ' The files this frees cannot be read again until you switch back.'
                 : plan === 'basic'
                   ? ' The newest block downloads as soon as you switch.'
-                  : ' Nothing downloads until a chart or a run asks for it.'}
+                  : ' The whole archive downloads as soon as you switch.'}
             </p>
           </div>
 

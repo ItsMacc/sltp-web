@@ -6,9 +6,9 @@
 // so R2 and the browser can cache a version immutably, and a new version is a
 // new URL.
 //
-// First visit: check the manifest, fetch the small head, and fetch the plan's
-// bundles. A plan is one of two (plan.ts): Basic keeps the newest five-year
-// block of each market, Full archive keeps every block. Every later boot
+// First visit: check the manifest, fetch the small head, and fetch every
+// bundle the plan holds. A plan is one of two (plan.ts): Basic keeps the newest
+// five-year block of each market, Full archive keeps every block. Every later boot
 // reconciles the plan against the manifest by byte count and fetches only what
 // is missing or changed; a daily update rewrites the open bundle, so a second
 // visit is cheaper than the first. The plan is the only thing that can grow or
@@ -32,11 +32,11 @@
 // chunk plan reads the span out of the name and never depends on a fixed
 // chunk size. That is what lets 2028-2032 arrive without a code change.
 //
-// Cost model, measured Dec 2026: the full archive is ~1.4GB, so a first visit
-// no longer fetches it. Boot stores only the small index files (~16MB). A chart
-// reads its ticker's rows out of a published bundle with Range requests
-// (remoteBars.ts), and a backtest calls ensureFilesForRange to store just the
-// bundles its dates overlap. Stored files are read from disk afterwards.
+// Cost model, measured Dec 2026: the newest block of each market is ~363MB and
+// the whole archive is ~1.4GB. Boot stores the plan's bundles, so a chart or a
+// backtest reads what is already on disk; Basic holds the newest block and
+// Full archive holds every block. A chart of a range outside the plan still
+// Range-reads its ticker out of a published bundle (remoteBars.ts).
 
 import { useSyncExternalStore } from 'react';
 import { IS_MOBILE } from './device';
@@ -642,7 +642,9 @@ let storageExhausted = false;
  * stored `at` lets it expire if the disk itself gets more room.
  */
 const STORAGE_CAP_KEY = 'sltp_storage_cap';
-const STORAGE_CAP_TTL_MS = 24 * 60 * 60 * 1000;
+// An hour, not a day: the reader may free space, and the next visit should
+// then try again by itself instead of waiting for a tap.
+const STORAGE_CAP_TTL_MS = 60 * 60 * 1000;
 
 function readStorageCap(): number | null {
   try {
@@ -1029,12 +1031,9 @@ async function runBoot(): Promise<void> {
   for (const key of present) counted.add(key);
   setStatus({ loadedFiles: newestFirst(present), bytesLoaded: presentBytes });
 
-  // Only the small head is fetched at boot: catalog, FX, actions and the
-  // recent tails, about 16MB. Bar bundles are no longer fetched here — a chart
-  // Range-reads its ticker out of the published bundle, and a run downloads
-  // just the bundles its dates overlap. The old boot pulled every plan bundle
-  // (up to 1.4GB) and that is what stopped after two files on phones and small
-  // laptops, where the storage or the connection gave out first.
+  // The small head goes first: catalog, FX, actions and the recent tails,
+  // about 16MB. They are what search, quotes and a chart need, so they land
+  // before the plan's bundles, which downloadPlanBundles() fetches next.
   const wanted = new Set<string>();
   const needed: ManifestFile[] = [];
   for (const key of headKeys(manifest.files)) {
@@ -1055,9 +1054,8 @@ async function runBoot(): Promise<void> {
   // A 404 mid-download refreshes the manifest, so the version to stamp is the
   // one the cache holds now, not the one this boot started with.
   const settledVersion = (): string => manifestCache?.version ?? manifest.version;
-  // Bundles are fetched on demand now, so a plan that is not fully on disk is
-  // the normal state, not a failure. The UI says older years arrive when a
-  // chart or a run asks for them.
+  // A plan that is not fully on disk is not a failure yet: the download below
+  // has not run. The flag tracks the disk, so it clears when the plan is stored.
   const olderDeferred = planList.some((key) => !status.loadedFiles.includes(key));
 
   if (needed.length === 0) {
@@ -1074,12 +1072,15 @@ async function runBoot(): Promise<void> {
 }
 
 /**
- * Basic promises the newest block on disk, so a backtest runs without a
- * download. Full archive promises nothing on disk: its blocks arrive when a
- * chart or a run asks for one, which keeps a switch to it free.
+ * Stores the whole plan, both of them, before the boot is called done. Basic
+ * holds one five-year block per market (about 370MB) and Full archive holds
+ * every block (about 1.4GB); either way a chart or a backtest reads what is
+ * already on disk instead of starting a download first.
+ *
+ * The plan chooser only picks Full archive when the browser reports room for
+ * it, and the reader can move to Basic at any time from Settings.
  */
 async function downloadPlanBundles(): Promise<void> {
-  if (status.plan !== 'basic' || status.phase !== 'ready') return;
   await prefetchOlder();
 }
 
@@ -1087,7 +1088,7 @@ async function downloadPlanBundles(): Promise<void> {
  * Ends a boot: stamps the version. Only a head file that failed makes the
  * cache degraded — the catalog and FX table are what search and quotes read,
  * and without them those pages have nothing sensible to say. A bundle that is
- * not stored yet is normal now and is not an error; it is fetched on demand.
+ * not stored yet is not an error here; the plan download runs next.
  */
 async function settleBoot(
   version: string,
@@ -1112,7 +1113,9 @@ async function settleBoot(
  * Free bytes this browser will let this origin add, or null when unknown.
  * A cap remembered from a refused write wins over the browser's own estimate,
  * because the estimate is what was wrong last time; a usage already past the
- * cap means the disk grew, so the cap is dropped.
+ * cap means the disk grew, so the cap is dropped. Used to choose a plan for a
+ * device that has not chosen one; the downloads themselves are not refused on
+ * this number, because it is only a guess.
  */
 async function freeStorageBytes(): Promise<number | null> {
   try {
@@ -1133,29 +1136,16 @@ async function freeStorageBytes(): Promise<number | null> {
   return null;
 }
 
-function megabytes(bytes: number): string {
-  return bytes >= 1_000_000_000
-    ? `${(bytes / 1_000_000_000).toFixed(1)} GB`
-    : `${Math.round(bytes / 1_000_000)} MB`;
-}
-
-/** Refuses a download the browser cannot keep, before the first byte moves. */
-async function assertRoomFor(entries: ManifestFile[]): Promise<void> {
-  const need = entries.reduce((sum, entry) => sum + entry.bytes, 0);
-  const free = await freeStorageBytes();
-  if (free !== null && free < need) {
-    throw new Error(
-      `This browser allows about ${megabytes(free)} more for this site, and that download needs ${megabytes(need)}. Free some space or use a shorter date range.`,
-    );
-  }
-}
-
 /**
- * Stores the plan bundles that overlap [start, end]. Called before a backtest,
- * so a run reads whole files from disk and never trades over a year it cannot
- * see. Returns the entries that are still missing (a failed download), so the
- * page can refuse the run with a reason instead of producing a curve with a
- * gap in it.
+ * Makes sure the plan bundles that overlap [start, end] are on disk before a
+ * backtest starts. The plan is already stored by the boot, so on a normal
+ * visit this finds every file and returns at once, with no download and no
+ * wait. It still fetches a file the plan lost (a refused write, a cleared
+ * cache), and joins a download the boot already started instead of asking for
+ * the same bytes again.
+ *
+ * Returns the entries that are still missing, so the page can refuse a run
+ * with a reason instead of producing a curve with a gap in it.
  */
 export async function ensureFilesForRange(
   start: string,
@@ -1175,12 +1165,9 @@ export async function ensureFilesForRange(
     if ((await fileSize(entry.key)) !== entry.bytes) missing.push(entry);
   }
   if (missing.length === 0) return [];
-  await assertRoomFor(missing);
-  for (const entry of missing) countBytes(entry);
   setStatus({ phase: 'prefetch' });
   const failed = await fetchFiles(missing);
-  const olderDeferred = (activePlan ?? []).some((key) => !status.loadedFiles.includes(key));
-  setStatus({ phase: 'ready', error: failed[0] ?? null, olderDeferred });
+  setStatus({ phase: 'ready', error: failed[0] ?? null, ...planProgress() });
   return missing.filter((entry) => !status.loadedFiles.includes(entry.key));
 }
 
@@ -1220,25 +1207,52 @@ export async function repairMarketData(): Promise<void> {
   await resyncMarketData();
 }
 
+/** The plan download in progress, so a second caller waits instead of repeating. */
+let planDownload: Promise<void> | null = null;
+
 /**
- * Downloads older eras sequentially. Called automatically on unmetered
- * links; call it explicitly (a "load full history" tap) on cellular. On a
- * phone this is a no-op: the plan is already complete by construction.
+ * Stores every file the plan holds. The boot calls it, so both plans are on
+ * disk before a chart or a backtest asks for data; switching plan calls it
+ * through the same boot.
+ *
+ * It no longer asks the browser for free space first. That estimate was wrong
+ * both ways on real devices (it promised 1.7GB where a 209MB write failed), so
+ * the only honest test is the write itself: it stops at the first refusal and
+ * says what happened. `force` is the reader answering that message after
+ * freeing space, and it clears the remembered ceiling.
  */
-export async function prefetchOlder(force = false): Promise<void> {
-  const manifest = manifestCache;
-  if (!manifest || status.phase === 'prefetch') return;
-  // A tap is the reader saying "I made room; try again", so a remembered
-  // refusal from an earlier visit must not block it.
+export function prefetchOlder(force = false): Promise<void> {
   if (force) {
     clearStorageCap();
     storageExhausted = false;
   }
+  if (planDownload) return planDownload;
+  planDownload = downloadPlanFiles().finally(() => {
+    planDownload = null;
+  });
+  return planDownload;
+}
+
+async function downloadPlanFiles(): Promise<void> {
+  const manifest = manifestCache;
+  if (!manifest) return;
   const remaining = planKeysNewestFirst(manifest.files, status.plan).filter(
     (key) => !status.loadedFiles.includes(key),
   );
   if (remaining.length === 0) {
     setStatus({ phase: 'ready', olderDeferred: false });
+    return;
+  }
+  // A refusal in the last hour is a measured answer, not a guess: the bytes do
+  // not fit. Trying the same 150MB again on every reload spends a reader's data
+  // for nothing, so wait for the ceiling to expire or for the retry button.
+  if (readStorageCap() !== null) {
+    setStatus({
+      phase: 'ready',
+      olderDeferred: true,
+      error:
+        'This browser had no room for the market files an hour ago. Free some space or clear this site\u2019s data, then try again.',
+    });
     return;
   }
   setStatus({ phase: 'prefetch', olderDeferred: false });
@@ -1248,17 +1262,15 @@ export async function prefetchOlder(force = false): Promise<void> {
     .map((key) => manifest.files.find((f) => f.key === key))
     .filter((entry): entry is ManifestFile => entry !== undefined)
     .sort((a, b) => a.bytes - b.bytes);
+  // No countBytes here: bytesTotal already holds the whole plan, so counting
+  // the missing files again made the bar read "514 of 2483 MB".
   try {
-    // A full-history tap on a phone-sized disk would fail halfway through and
-    // leave little usable; say so before the first byte instead.
-    await assertRoomFor(entries);
-    for (const entry of entries) countBytes(entry);
     const failed = await fetchFiles(entries);
     setStatus({ phase: 'ready', error: failed[0] ?? null, ...planProgress() });
   } catch (err) {
     setStatus({
       phase: 'ready',
-      error: err instanceof Error ? err.message : 'Prefetch stopped early',
+      error: err instanceof Error ? err.message : 'The plan download stopped early',
       ...planProgress(),
     });
   }
@@ -1384,6 +1396,7 @@ export function resetMarketSyncForTests(): void {
   bootPromise = null;
   manifestCache = null;
   activePlan = null;
+  planDownload = null;
   storageExhausted = false;
   counted.clear();
   inflight.clear();

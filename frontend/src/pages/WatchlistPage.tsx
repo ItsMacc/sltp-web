@@ -75,8 +75,8 @@ function SyncStatusBlock() {
         {busy
           ? `Downloading the ${plan} plan… Charts already work — the rest fills in behind them.`
           : sync.plan === 'basic'
-            ? `Basic keeps the newest five-year block of each market${sync.planFloor ? `, from ${sync.planFloor}` : ''}. A new block replaces the old one, so the disk use stays flat.`
-            : 'Full archive can reach 1998. Older years download only when a chart or a backtest asks for them.'}
+            ? `Basic keeps the newest five-year block of each market${sync.planFloor ? `, from ${sync.planFloor}` : ''}. It downloads once and stays here, so a backtest starts at once. A new block replaces the old one, so the disk use stays flat.`
+            : 'Full archive keeps every block back to 1998 on this device. It downloads once, so any backtest starts at once.'}
       </p>
       {busy && (
         <div className="watch-sync-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
@@ -91,7 +91,7 @@ function SyncStatusBlock() {
       <div className="watch-sync-actions">
         {!busy && sync.olderDeferred && (
           <Button variant="secondary" size="md" onClick={() => { void prefetchOlder(true); }}>
-            {sync.plan === 'basic' ? 'Download this plan now' : 'Store full history on this device'}
+            Try the download again
           </Button>
         )}
         {(['basic', 'complete'] as DataPlan[])

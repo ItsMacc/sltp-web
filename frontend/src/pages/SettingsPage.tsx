@@ -733,8 +733,8 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
                       ]}
                     />
                     <span className="st-settings-hint">
-                      How much market history this device keeps. Both plans download bar files
-                      only when a chart or a run needs them.
+                      How much market history this device keeps. Each plan downloads all of its
+                      own bar files once, so a chart or a run never waits for one.
                       {marketSync.planFloor && (
                         <> This device currently reads back to {marketSync.planFloor}.</>
                       )}
