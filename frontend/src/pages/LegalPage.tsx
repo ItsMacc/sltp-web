@@ -97,8 +97,8 @@ const privacyDocument: LegalDocument = {
               text: 'Your portfolio setup answers — portfolio name, base currency, starting cash and the choices made in the onboarding wizard — and, in the Lab, the workspaces, projects, folders and Python files you create.',
             },
             {
-              lead: 'Learning progress:',
-              text: 'The Learn course records which sections and milestones you have completed and which badges or certificates you have earned.',
+              lead: 'Course progress:',
+              text: 'If you used the earlier course, the record of completed lessons, milestones, badges and certificates is kept with your account. The course is no longer offered, and no new progress is recorded.',
             },
             {
               lead: 'API keys:',
@@ -257,8 +257,8 @@ const privacyDocument: LegalDocument = {
               text: 'A copy of your settings object, so the first paint uses your theme and chart choices before the account row answers. Your display name and theme are also held for the current visit only, in session storage.',
             },
             {
-              lead: 'Learning progress:',
-              text: 'A local copy of course progress, keyed to your account, used when Supabase or the network is unavailable. Supabase remains the authoritative record.',
+              lead: 'Course progress:',
+              text: 'A local copy of any course progress, keyed to your account, used when Supabase or the network is unavailable. Supabase remains the authoritative record.',
             },
             {
               lead: 'Interface state:',
@@ -300,7 +300,7 @@ const privacyDocument: LegalDocument = {
               text: 'The ten most recent devices, replaced as newer devices sign in, and removed with the account.',
             },
             {
-              lead: 'Learning progress:',
+              lead: 'Course progress:',
               text: 'Held with your account and removed together with it.',
             },
             {

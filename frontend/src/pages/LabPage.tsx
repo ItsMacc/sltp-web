@@ -163,17 +163,6 @@ const METRICS: { name: string; full?: string; note: string; text: string }[] = [
 ];
 
 /* ---------- Docs pages in reading order ---------- */
-const LEARN: { title: string; text: string; slug: string }[] = [
-  { title: 'Quickstart', text: 'Run a first strategy in under 20 lines.', slug: 'quickstart' },
-  {
-    title: 'The Strategy class',
-    text: 'Every hook, constraint and indicator you can use.',
-    slug: 'strategy-overview',
-  },
-  { title: 'Metrics reference', text: 'How each number in a result is calculated.', slug: 'metrics' },
-  { title: 'Gotchas', text: 'The behaviors that most often surprise people.', slug: 'gotchas' },
-];
-
 /* ---------- Sort ---------- */
 type SortOrder = 'newest' | 'name';
 
@@ -485,13 +474,6 @@ export default function LabPage({ onNavigate }: LabPageProps) {
               Read the docs
               <ArrowRight size={14} className="lab-btn-icon" />
             </Button>
-
-            <p className="lab-hero-note">
-              New to the engine?{' '}
-              <button type="button" className="lab-inline-link" onClick={() => goToDocs('quickstart')}>
-                Start with the quickstart
-              </button>
-            </p>
           </div>
         </section>
 
@@ -738,27 +720,6 @@ export default function LabPage({ onNavigate }: LabPageProps) {
                 </h3>
                 <p className="lab-metric-note">{metric.note}</p>
                 <p className="lab-metric-text">{metric.text}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="lab-section" aria-labelledby="lab-learn">
-          <header className="lab-section-head">
-            <h2 id="lab-learn" className="lab-section-title">Learn the engine</h2>
-            <p className="lab-section-lede">Start here if you are new to the Lab.</p>
-          </header>
-
-          <ul className="lab-learn">
-            {LEARN.map((item) => (
-              <li key={item.slug} className="lab-learn-item">
-                <button type="button" className="lab-learn-link" onClick={() => goToDocs(item.slug)}>
-                  <span className="lab-learn-copy">
-                    <span className="lab-learn-title">{item.title}</span>
-                    <span className="lab-learn-text">{item.text}</span>
-                  </span>
-                  <ArrowRight size={16} aria-hidden="true" />
-                </button>
               </li>
             ))}
           </ul>

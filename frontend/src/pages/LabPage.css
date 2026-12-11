@@ -854,53 +854,6 @@
   line-height: 1.65;
 }
 
-/* ---------- Learn the engine ---------- */
-
-.lab-learn {
-  margin: 2rem 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.lab-learn-item {
-  border-top: 1px solid var(--border-subtle);
-}
-
-.lab-learn-item:last-child {
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.lab-learn-link {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  width: 100%;
-  padding: 1rem 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.lab-learn-link svg {
-  flex: 0 0 auto;
-  color: var(--text-muted);
-  transition: transform 0.15s ease, color 0.15s ease;
-}
-
-.lab-learn-link:hover svg {
-  color: var(--accent);
-  transform: translateX(0.125rem);
-}
-
-.lab-learn-link:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
-}
 
 .lab-learn-copy {
   display: flex;

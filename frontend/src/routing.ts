@@ -8,7 +8,7 @@
 // visit. Old links that still carry "#/..." are rewritten once, in
 // adoptHashAddress().
 
-export const TAB_ROUTES = ['home', 'docs', 'research', 'strategies', 'lab', 'watchlist', 'learn', 'settings', 'guide'] as const;
+export const TAB_ROUTES = ['home', 'docs', 'research', 'strategies', 'lab', 'watchlist', 'learn', 'settings', 'guide', 'notfound'] as const;
 
 export type TabRoute = (typeof TAB_ROUTES)[number];
 export type LegalRoute = 'privacy' | 'terms';
@@ -35,21 +35,32 @@ export function cleanPath(pathname: string = window.location.pathname): string {
   return trimmed === '' ? '/' : trimmed;
 }
 
-/** What the address bar is pointing at, with an unknown path falling back home. */
+/**
+ * What the address bar is pointing at.
+ *
+ * The course is no longer offered, so /learn and everything under it reads as
+ * Home: the page and its lessons are still in the code, but nothing links to
+ * them. Any other path names no page, which is a 404 rather than a silent
+ * drop on Home, because a researcher who mistypes a docs address wants to know
+ * that the address is wrong.
+ */
 export function readLocation(pathname: string = cleanPath()): Route {
   if (pathname === DOCS_ROOT || pathname.startsWith(DOCS_PREFIX)) return { tab: 'docs', legal: null };
-  if (pathname === LEARN_ROOT || pathname.startsWith(LEARN_PREFIX)) return { tab: 'learn', legal: null };
+  if (pathname === LEARN_ROOT || pathname.startsWith(LEARN_PREFIX)) return { tab: 'home', legal: null };
+  if (pathname === '/' || pathname === '') return { tab: 'home', legal: null };
+  if (pathname === '/guide') return { tab: 'guide', legal: null };
   if (pathname.startsWith(LAB_WORKSPACE_PREFIX)) return { tab: 'lab', legal: null };
 
   if (pathname.startsWith(LEGAL_PREFIX)) {
     const kind = pathname.slice(LEGAL_PREFIX.length);
     if (isLegal(kind)) return { tab: 'home', legal: kind };
+    return { tab: 'notfound', legal: null };
   }
 
   const match = /^\/([a-z-]+)$/.exec(pathname);
   if (match && TAB_SET.has(match[1])) return { tab: match[1] as TabRoute, legal: null };
 
-  return { tab: 'home', legal: null };
+  return { tab: 'notfound', legal: null };
 }
 
 export const pathForTab = (tab: string): string => `/${tab}`;
@@ -64,7 +75,8 @@ export function labWorkspaceIdFromPath(pathname: string = cleanPath()): string |
 
 export const pathForLabWorkspace = (workspaceId: string): string => `${LAB_WORKSPACE_PREFIX}${workspaceId}`;
 
-/** True when the path names a page we have, so a stray "/x" gets replaced. */
+/** True when the path names a page we have. Unknown paths show the 404 page
+    at their own address, so nothing has to be replaced. */
 export function isKnownPath(pathname: string = cleanPath()): boolean {
   if (pathname === DOCS_ROOT || pathname.startsWith(DOCS_PREFIX)) return true;
   if (pathname === LEARN_ROOT || pathname.startsWith(LEARN_PREFIX)) return true;

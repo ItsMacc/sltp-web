@@ -12,7 +12,6 @@ import Chart, { type Bar } from './Chart'
 import TradeResults, { type TradeRecord } from './TradeResults'
 import DatePicker from '../ui/DatePicker'
 import ErrorToast from '../ui/ErrorToast'
-import StrategyGuide from './StrategyGuide'
 import {
   ENGINE_STRATEGIES,
   ensureFilesForRange,
@@ -689,8 +688,6 @@ export default function StrategyChart({
       </div>
 
       {backtestResult && <TradeResults trades={backtestResult.trades ?? null} />}
-
-      <StrategyGuide />
     </div>
   )
 }

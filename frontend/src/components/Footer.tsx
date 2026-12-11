@@ -16,7 +16,6 @@ const navLinks = [
   { id: 'strategies', label: 'Strategies' },
   { id: 'lab', label: 'Lab' },
   { id: 'watchlist', label: 'Watchlist' },
-  { id: 'learn', label: 'Learn' },
   { id: 'docs', label: 'Docs' },
 ];
 

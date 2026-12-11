@@ -15,7 +15,6 @@ import {
   type UIEvent,
 } from 'react'
 import { Search, X } from 'lucide-react'
-import CandlestickGuide from '../components/CandlestickGuide'
 import Chart, { type Bar } from '../components/Chart'
 import StrategyChart from '../components/StrategyChart'
 import { LoaderRow, LoaderScreen } from '../ui/Loader'
@@ -965,7 +964,6 @@ export default function ResearchPage({ initialSettings, initialStrategyId }: Res
           )}
         </div>
 
-        {mode === 'stocks' && <CandlestickGuide />}
       </div>
     </div>
   )

@@ -23,7 +23,6 @@ const navItems = [
   { id: 'strategies', label: 'Strategies' },
   { id: 'lab', label: 'Lab' },
   { id: 'watchlist', label: 'Watchlist' },
-  { id: 'learn', label: 'Learn' },
   { id: 'docs', label: 'Docs' },
 ];
 
@@ -65,9 +64,9 @@ export default function Header({
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Pages that keep a bar of their own under the header (
-  // the Learn level tabs, the lesson rail) need its height and whether it is on
-  // screen, or the bar parks on top of the header and disappears behind it.
+  // Pages that keep a bar of their own under the header need its height and
+  // whether it is on screen, or the bar parks on top of the header and
+  // disappears behind it.
   useEffect(() => {
     const root = document.documentElement;
     const publish = () => {

@@ -26,6 +26,7 @@ const StrategiesPage = lazy(() => import('./pages/StrategiesPage'));
 const LabPage = lazy(() => import('./pages/LabPage'));
 const LearnPage = lazy(() => import('./pages/LearnPage'));
 const WatchlistPage = lazy(() => import('./pages/WatchlistPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 import ErrorToast from './ui/ErrorToast';
 import SuccessToast from './ui/SuccessToast';
 import { carryGuestLab } from './lab/carryGuest';
@@ -46,7 +47,7 @@ import {
   LEARN_ROOT,
   ROUTE_EVENT,
   adoptHashAddress,
-  isKnownPath,
+  cleanPath,
   navigate,
   pathForLegal,
   pathForTab,
@@ -180,10 +181,16 @@ export default function App() {
     return () => window.removeEventListener('sltp:open-signin', open);
   }, []);
 
-  // A visit to "/" or to a path we do not serve gets a real address (/home),
-  // so history entries are never bare and Back always has a page to return to.
+  // A visit to "/" gets a real address (/home), so a history entry is never
+  // bare. Any other address is left as it is: an unknown one shows the 404 page
+  // at the address that was asked for, which is what a stale docs link needs.
   useEffect(() => {
-    if (!isKnownPath()) navigate(pathForTab(initialRoute.tab), true);
+    const here = cleanPath();
+    // A retired course address lands on Home with Home's own address, so the
+    // bar never names a page the visitor is not looking at.
+    if (here === '/' || here === LEARN_ROOT || here.startsWith(LEARN_PREFIX)) {
+      navigate(pathForTab('home'), true);
+    }
     const apply = () => syncFromLocation();
     window.addEventListener('popstate', apply);
     window.addEventListener(ROUTE_EVENT, apply);
@@ -564,10 +571,13 @@ export default function App() {
               // itself runs in the browser worker.
               <LabPage onNavigate={handleTabChange} />
             ) : activeTab === 'learn' ? (
+              // The course is no longer linked from anywhere and /learn reads as
+              // Home, so this branch is kept for the code, not for visitors.
               <LearnPage />
+            ) : activeTab === 'notfound' ? (
+              <NotFoundPage onNavigate={handleTabChange} />
             ) : (
-              // Home and the guide both land here; an unknown address falls
-              // back to Home too, so a stale link never strands the visitor.
+              // Home and the guide share this page.
               <HomePage onNavigate={handleTabChange} onOpenGuide={() => openGuide()} />
             )}
             </Suspense>

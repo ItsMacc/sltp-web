@@ -20,6 +20,7 @@ const PAGE_TITLES: Record<string, string> = {
   lab: `Lab — ${SITE}`,
   watchlist: `Watchlist — ${SITE}`,
   learn: `Learn — ${SITE}`,
+  notfound: `Page not found — ${SITE}`,
   settings: `Settings — ${SITE}`,
   guide: `Tour — ${SITE}`,
 };

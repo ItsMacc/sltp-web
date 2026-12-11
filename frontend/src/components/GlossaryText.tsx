@@ -3,7 +3,6 @@ import React, { useMemo, useState } from 'react';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { type GlossaryTerm } from '../types/strategy';
 import { glossaryRegex, isFalsePositiveLink, resolveGlossaryKey } from '../learn/termMatch';
-import { lessonTitleById } from '../learn/curriculum';
 import './GlossaryText.css';
 
 interface GlossaryTextProps {
@@ -43,7 +42,6 @@ export const GlossaryText: React.FC<GlossaryTextProps> = ({ text, glossary, clas
 
       const definition = typeof termData === 'string' ? termData : termData.definition;
       const example = typeof termData === 'object' ? termData.example : undefined;
-      const introducedIn = typeof termData === 'object' ? termData.introducedIn : undefined;
       const itemKey = `${matchedText}-${matchIndex}`;
       const isOpen = openTermKey === itemKey;
       const displayTitle = originalKey.replace(/_/g, ' ').trim();
@@ -68,9 +66,6 @@ export const GlossaryText: React.FC<GlossaryTextProps> = ({ text, glossary, clas
                 <span className="termHeader">{displayTitle}</span>
                 <span className="termDefinition">{definition}</span>
                 {example && <span className="termExample">Example: {example}</span>}
-                {introducedIn && (
-                  <span className="termExample">First taught in: {lessonTitleById(introducedIn)}</span>
-                )}
                 <Tooltip.Arrow className="tooltipArrow" />
               </Tooltip.Content>
             </Tooltip.Portal>

@@ -193,7 +193,7 @@ const RESEARCH_STEPS = (): DriveStep[] => [
     popover: {
       title: 'What comes back',
       description:
-        'The equity curve, the benchmark beside it, every recorded metric, and the trade list. A strategy that buys and never sells reports a win rate of zero while its curve climbs, which is why the guide below explains what to read first.',
+        'The equity curve, the benchmark beside it, every recorded metric, and the trade list. A buy-and-hold rule reports a win rate of zero while its curve climbs, because trade statistics only count closed lots: read the curve and the trades together.',
     },
   },
 ];

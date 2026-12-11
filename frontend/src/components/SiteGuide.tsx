@@ -36,21 +36,19 @@ export interface SiteGuideProps {
 function SlideWelcome() {
   return (
     <div className="tsg-slide-inner">
-      <span className="tsg-kicker">Welcome to SLTP</span>
+      <span className="tsg-kicker">Platform overview</span>
       <h1 className="tsg-title">
-        What is SLTP?
+        A quantitative research platform.
       </h1>
       <p className="tsg-lede">
-        SLTP is a stock-market research platform. The name stands for stop-loss
-        take-profit, the two rules that decide when a position is cut and when a
-        gain is banked. Here you can look up market data, read and backtest
-        trading strategies, and work through a course that explains what all of
-        it means.
+        SLTP pairs a daily-bar backtest engine with a published strategy library
+        and a Python workspace that runs in the browser. Nearly 20,000 symbols,
+        daily history back to 1998, and the cost model applied to every fill.
       </p>
       <p className="tsg-body">
-        SLTP is a research tool, not a broker. Nothing here places a real trade or moves
-        real money. You look at real market data, test ideas against history, and
-        practise with pretend cash.
+        The name is stop-loss take-profit, the two levels an engine checks on every
+        bar. Nothing here places a trade: it replays history on a simulated book and
+        reports what the rules did.
       </p>
     </div>
   );
@@ -93,16 +91,16 @@ function SlidePage({ icon: Icon, title, body, ctaLabel, onCta, disabled, disable
 function SlideFinal() {
   return (
     <div className="tsg-slide-inner">
-      <span className="tsg-kicker">One last thing</span>
-      <h1 className="tsg-title">If you ever need help</h1>
+      <span className="tsg-kicker">Reference</span>
+      <h1 className="tsg-title">Where the details live</h1>
       <span className="tsg-final-icon"><LifeBuoy size={26} strokeWidth={1.75} /></span>
       <p className="tsg-lede">
-        The Research and Strategies pages each have a written guide at the
-        bottom. Research explains candlesticks, and Strategies explains how to
-        read a backtest.
+        The Docs hold the engine reference: the Strategy base class, the data
+        layout, fills and costs, and how each metric in a run is calculated.
       </p>
       <p className="tsg-body">
-        If something is unfamiliar, scroll down. It is usually explained there.
+        Terms carry a hover definition wherever they appear in a result. Write to
+        support@sltp-app.com for anything the reference does not answer.
       </p>
     </div>
   );
@@ -214,7 +212,7 @@ export default function SiteGuide({ open, onClose, onNavigate, index, onIndexCha
           <SlidePage
             icon={Layers}
             title="Strategies"
-            body="This is the library: every strategy SLTP publishes, with nothing hidden. Each one lays out its rules in plain language, shows you how it performed against its benchmark, and breaks its results across eight different market periods. Read them the way you'd interview a partner, and decide whether a strategy's style fits yours before you trust a single one of its signals."
+            body="The published library: every strategy SLTP ships, written out the same way. Each one states its rules, the case for and against them, the settings the engine runs, and its results against a benchmark across eight market windows. Read one the way you would a research note, then run it yourself on any dates the archive covers."
             ctaLabel="Take the tour"
             onCta={() => takeTour('strategies')}
           />
@@ -232,7 +230,7 @@ export default function SiteGuide({ open, onClose, onNavigate, index, onIndexCha
           <SlidePage
             icon={Radar}
             title="Watchlist"
-            body="Once you know what you like, the Watchlist keeps an eye on it for you. Your followed stocks with live prices, the news that's moving them, and an alert whenever a strategy you trust issues a signal on one of your names. And while you watch, short explainers teach you what you're looking at, so the page trains your judgment instead of just feeding you tickers."
+            body="The Watchlist is the short list a research session keeps coming back to: the names you follow, their quotes, and the published strategies that hold or signal them. It keeps the names and the state of each one in a single view, so a position and the rule behind it sit together."
             ctaLabel="Take the tour"
             disabled
             disabledNote="The Watchlist tour opens when the Watchlist launches."
