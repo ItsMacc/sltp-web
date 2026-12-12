@@ -17,7 +17,7 @@ import { SUPPORT_EMAIL } from '../data/contact';
 import { readStorageReport, type StorageReport } from '../store/storageReport';
 import { PLAN_LABEL, type DataPlan } from '../store/plan';
 import DataPlanDialog from '../components/DataPlanDialog';
-import { Bell, Check, Code, Copy, FlaskConical, KeyRound, SlidersHorizontal, Trash2, User } from 'lucide-react';
+import { Check, Copy, KeyRound, Trash2 } from 'lucide-react';
 import { listApiKeys, createApiKey, revokeApiKey, type ApiKeySummary } from '../../lib/api';
 import {
   readLabRunSettings,
@@ -332,17 +332,31 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
   };
 
 
-  const loadApiKeys = async () => {
+  // Which account the cached keys below belong to. A failed load is not
+  // cached, so leaving or returning retries it.
+  const apiKeysForUserRef = useRef<string | null>(null);
+
+  const loadApiKeys = useCallback(async () => {
     setApiKeysLoading(true);
     setApiKeyError(null);
     try {
       setApiKeys(await listApiKeys(await getSessionToken()));
     } catch (err: any) {
       setApiKeyError(err.message || 'Failed to load API keys.');
+      apiKeysForUserRef.current = null;
     } finally {
       setApiKeysLoading(false);
     }
-  };
+  }, []);
+
+  // API keys load once per account, in the background, so opening the tab
+  // never fires the request again. Creating or revoking a key updates the
+  // cached list directly, which is the only other time it changes.
+  useEffect(() => {
+    if (apiKeysForUserRef.current === userId) return;
+    apiKeysForUserRef.current = userId;
+    void loadApiKeys();
+  }, [userId, loadApiKeys]);
 
   const handleCreateKey = async () => {
     const name = newKeyName.trim();
@@ -465,85 +479,62 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
 
         <div className="st-settings-grid">
           {/* Sidebar Navigation */}
-          <nav className="st-settings-sidebar" aria-label="Settings sections">
+          <div className="st-settings-sidebar">
             <button
               type="button"
-              aria-current={activeSubTab === 'profile' ? 'page' : undefined}
               className={`st-settings-nav-item ${activeSubTab === 'profile' ? 'is-active' : ''}`}
               onClick={() => { setActiveSubTab('profile'); setMessage(null); }}
             >
-              <User size={16} aria-hidden="true" className="st-settings-nav-icon" />
-              <span className="st-settings-nav-copy">
-                <span className="st-settings-nav-title">Profile</span>
-                <span className="st-settings-nav-desc">Name and account</span>
-              </span>
+              <div className="st-settings-nav-title">Profile</div>
+              <div className="st-settings-nav-desc">Your account details</div>
             </button>
 
             <button
               type="button"
-              aria-current={activeSubTab === 'preferences' ? 'page' : undefined}
               className={`st-settings-nav-item ${activeSubTab === 'preferences' ? 'is-active' : ''}`}
               onClick={() => { setActiveSubTab('preferences'); setMessage(null); }}
             >
-              <SlidersHorizontal size={16} aria-hidden="true" className="st-settings-nav-icon" />
-              <span className="st-settings-nav-copy">
-                <span className="st-settings-nav-title">Preferences</span>
-                <span className="st-settings-nav-desc">Theme, charts, data</span>
-              </span>
+              <div className="st-settings-nav-title">Preferences</div>
+              <div className="st-settings-nav-desc">Shape your experience</div>
             </button>
 
             <button
               type="button"
-              aria-current={activeSubTab === 'editor' ? 'page' : undefined}
               className={`st-settings-nav-item ${activeSubTab === 'editor' ? 'is-active' : ''}`}
               onClick={() => { setActiveSubTab('editor'); setMessage(null); }}
             >
-              <Code size={16} aria-hidden="true" className="st-settings-nav-icon" />
-              <span className="st-settings-nav-copy">
-                <span className="st-settings-nav-title">Code editor</span>
-                <span className="st-settings-nav-desc">Lab editing</span>
-              </span>
+              <div className="st-settings-nav-title">Code editor</div>
+              <div className="st-settings-nav-desc">Lab editor appearance</div>
             </button>
 
             <button
               type="button"
-              aria-current={activeSubTab === 'lab' ? 'page' : undefined}
               className={`st-settings-nav-item ${activeSubTab === 'lab' ? 'is-active' : ''}`}
               onClick={() => { setActiveSubTab('lab'); setMessage(null); }}
             >
-              <FlaskConical size={16} aria-hidden="true" className="st-settings-nav-icon" />
-              <span className="st-settings-nav-copy">
-                <span className="st-settings-nav-title">Lab backtests</span>
-                <span className="st-settings-nav-desc">Dates and costs</span>
-              </span>
+              <div className="st-settings-nav-title">Lab backtests</div>
+              <div className="st-settings-nav-desc">Run dates and trading costs</div>
             </button>
 
             <button
               type="button"
-              aria-current={activeSubTab === 'notifications' ? 'page' : undefined}
               className={`st-settings-nav-item ${activeSubTab === 'notifications' ? 'is-active' : ''}`}
               onClick={() => { setActiveSubTab('notifications'); setMessage(null); }}
             >
-              <Bell size={16} aria-hidden="true" className="st-settings-nav-icon" />
-              <span className="st-settings-nav-copy">
-                <span className="st-settings-nav-title">Notifications</span>
-                <span className="st-settings-nav-desc">Signals and alerts</span>
-              </span>
+              <div className="st-settings-nav-title">Notifications & Alerts</div>
+              <div className="st-settings-nav-desc">Manage signal feeds</div>
             </button>
 
             <button
               type="button"
-              aria-current={activeSubTab === 'api' ? 'page' : undefined}
               className={`st-settings-nav-item ${activeSubTab === 'api' ? 'is-active' : ''}`}
-              onClick={() => { setActiveSubTab('api'); setMessage(null); loadApiKeys(); }}
+              onClick={() => { setActiveSubTab('api'); setMessage(null); }}
             >
-              <KeyRound size={16} aria-hidden="true" className="st-settings-nav-icon" />
-              <span className="st-settings-nav-copy">
-                <span className="st-settings-nav-title">API keys</span>
-                <span className="st-settings-nav-desc">Scripts and access</span>
-              </span>
+              <div className="st-settings-nav-title">API keys</div>
+              <div className="st-settings-nav-desc">Use the API from your machine</div>
             </button>
-          </nav>
+
+          </div>
 
           <div className="st-settings-card">
             {message && (
@@ -1189,7 +1180,14 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
                   </div>
                 )}
 
-                {apiKeyError && <div className="st-settings-alert st-settings-alert--error">{apiKeyError}</div>}
+                {apiKeyError && (
+                  <div className="st-settings-alert st-settings-alert--error">
+                    {apiKeyError}{' '}
+                    <button type="button" className="st-settings-link" onClick={() => void loadApiKeys()}>
+                      Try again
+                    </button>
+                  </div>
+                )}
 
                 <div className="st-settings-field">
                   <div className="st-settings-key-list-head">

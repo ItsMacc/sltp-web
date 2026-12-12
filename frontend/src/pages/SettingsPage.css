@@ -97,67 +97,32 @@
 
 /* ---------- Sidebar ---------- */
 .st-settings-sidebar {
-  position: sticky;
-  top: var(--space-md);
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
-  padding: var(--space-sm);
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-sm);
+  gap: 0.5rem;
 }
 
 .st-settings-nav-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
   background: transparent;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
   text-align: left;
-  padding: var(--space-sm) var(--space-md);
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius-md);
   cursor: pointer;
-  transition: background-color 0.2s ease, border-color 0.2s ease;
-}
-
-.st-settings-nav-item:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .st-settings-nav-item:hover {
-    background: var(--bg-surface-hover);
-  }
+  transition: all 0.2s ease;
 }
 
 .st-settings-nav-item.is-active {
-  background: var(--accent-muted);
-  border-color: var(--accent);
-}
-
-.st-settings-nav-icon {
-  flex: none;
-  color: var(--text-muted);
-}
-
-.st-settings-nav-item.is-active .st-settings-nav-icon {
-  color: var(--accent);
-}
-
-.st-settings-nav-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  min-width: 0;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+  border-color: var(--border-subtle);
 }
 
 .st-settings-nav-title {
   font-weight: 600;
   font-size: var(--text-sm);
   color: var(--text-primary);
+  margin-bottom: 0.2rem;
 }
 
 .st-settings-nav-desc {
@@ -374,21 +339,6 @@
 
   .st-settings-grid {
     grid-template-columns: 1fr;
-  }
-
-  .st-settings-sidebar {
-    position: static;
-    flex-direction: row;
-    overflow-x: auto;
-    padding: var(--space-xs);
-  }
-
-  .st-settings-nav-item {
-    flex: 0 0 auto;
-  }
-
-  .st-settings-nav-desc {
-    display: none;
   }
 
   .st-settings-card {

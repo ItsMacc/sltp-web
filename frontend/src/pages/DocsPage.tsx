@@ -217,6 +217,12 @@ export default function DocsPage({ userId }: DocsPageProps) {
 
   useEffect(() => {
     const sync = () => {
+      // Other pages own their addresses. Leaving Docs fires this same event
+      // while this page is still mounted; answering it by rewriting the
+      // address pulled the visitor straight back into Docs, so tab changes
+      // (Settings included) looked dead. Only docs addresses are ours.
+      const path = window.location.pathname;
+      if (path !== '/docs' && !path.startsWith(ROUTE_PREFIX)) return;
       const route = readRoute();
       const exists = DOCS_GROUPS.some((item) => item.pages.some((entry) => entry.slug === route.slug));
       if (!route.slug || !exists) {
