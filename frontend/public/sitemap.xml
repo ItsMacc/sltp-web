@@ -33,7 +33,7 @@
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://sltp-app.com/watchlist</loc>
+    <loc>https://sltp-app.com/markets</loc>
     <changefreq>weekly</changefreq>
     <priority>0.5</priority>
   </url>

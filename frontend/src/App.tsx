@@ -25,7 +25,7 @@ const ResearchPage = lazy(() => import('./pages/ResearchPage'));
 const StrategiesPage = lazy(() => import('./pages/StrategiesPage'));
 const LabPage = lazy(() => import('./pages/LabPage'));
 const LearnPage = lazy(() => import('./pages/LearnPage'));
-const WatchlistPage = lazy(() => import('./pages/WatchlistPage'));
+const MarketsPage = lazy(() => import('./pages/MarketsPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 import ErrorToast from './ui/ErrorToast';
 import SuccessToast from './ui/SuccessToast';
@@ -72,7 +72,7 @@ const SESSION_WAIT_MS = 2500;
 // failed with sltp's "no bars cached" error. Settings belongs here too: it is
 // the page that reports what this browser holds, so opening it should start the
 // download it is describing rather than show "nothing yet" forever.
-const MARKET_DATA_TABS = new Set<string>(['research', 'strategies', 'watchlist', 'lab', 'settings']);
+const MARKET_DATA_TABS = new Set<string>(['research', 'strategies', 'markets', 'lab', 'settings']);
 
 const LEGAL_TITLES: Record<LegalPageKind, string> = {
   privacy: 'Privacy Policy — SLTP',
@@ -182,10 +182,14 @@ export default function App() {
   }, []);
 
   // A visit to "/" gets a real address (/home), so a history entry is never
-  // bare. Any other address is left as it is: an unknown one shows the 404 page
+  // bare. The old /watchlist address moved to /markets and is rewritten here.
+  // Any other address is left as it is: an unknown one shows the 404 page
   // at the address that was asked for, which is what a stale docs link needs.
   useEffect(() => {
     const here = cleanPath();
+    if (here === '/watchlist') {
+      navigate(pathForTab('markets'), true);
+    }
     // A retired course address lands on Home with Home's own address, so the
     // bar never names a page the visitor is not looking at.
     if (here === '/' || here === LEARN_ROOT || here.startsWith(LEARN_PREFIX)) {
@@ -544,10 +548,10 @@ export default function App() {
               />
             ) : activeTab === 'docs' ? (
               <DocsPage userId={user?.id} />
-            ) : activeTab === 'watchlist' ? (
-              // The Watchlist names its planned features instead of the
-              // shared stub, but it is still a placeholder for now.
-              <WatchlistPage onNavigate={handleTabChange} />
+            ) : activeTab === 'markets' ? (
+              // Markets is coming soon on the main site: the full terminal
+              // lives on the dev branch until the nightly jobs land.
+              <MarketsPage onNavigate={handleTabChange} />
             ) : activeTab === 'research' ? (
               // Price history reads the browser's OPFS market cache, so no
               // server round-trip stands between a tap and the chart.

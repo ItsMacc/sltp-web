@@ -1,21 +1,59 @@
-/* ============================================================
-   WatchlistPage.css — Coming-soon page for the Watchlist.
+/* MarketsPage.css — Coming soon on the main site.
+   One centred block: doodle, eyebrow, headline, lede, planned list,
+   note, actions. Purple in light mode, orange in dark mode. */
 
-   One centred block: an eyebrow, a headline, a lede, the planned
-   offerings as a plain list, a research-not-advice note, one button.
-   ============================================================ */
-
-.watch-page {
+.mk-coming {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-md);
   width: min(42rem, 100%);
   margin: 0 auto;
   padding: var(--space-2xl) 0;
+  text-align: center;
 }
 
-.watch-eyebrow {
+.mk-coming-doodle {
+  width: min(15rem, 70%);
+  height: auto;
+}
+
+.mk-coming-orbit {
+  stroke: var(--accent);
+  opacity: 0.55;
+}
+
+.mk-coming-axis {
+  stroke: var(--border-strong);
+}
+
+.mk-coming-bar {
+  fill: var(--accent-muted);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.mk-coming-bar.is-tall {
+  fill: var(--accent);
+}
+
+.mk-coming-arrow {
+  stroke: var(--brand-mark);
+}
+
+.mk-coming-leaf {
+  fill: var(--success);
+}
+
+.mk-coming-spark {
+  stroke: var(--brand-mark);
+}
+
+.mk-coming-spark-dot {
+  fill: var(--brand-mark);
+}
+
+.mk-coming-eyebrow {
   margin: 0;
   color: var(--accent);
   font-family: var(--font-mono);
@@ -25,7 +63,7 @@
   text-transform: uppercase;
 }
 
-.watch-title {
+.mk-coming-title {
   margin: 0;
   color: var(--text-primary);
   font-family: var(--font-heading);
@@ -36,7 +74,7 @@
   text-wrap: balance;
 }
 
-.watch-lede {
+.mk-coming-lede {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--text-lg);
@@ -44,7 +82,7 @@
   text-wrap: pretty;
 }
 
-.watch-offers {
+.mk-coming-list {
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -52,14 +90,15 @@
   padding: 0;
   list-style: none;
   border-top: 1px solid var(--border-subtle);
+  text-align: left;
 }
 
-.watch-offer {
+.mk-coming-item {
   padding: var(--space-md) 0;
   border-bottom: 1px solid var(--border-subtle);
 }
 
-.watch-offer-title {
+.mk-coming-item-title {
   margin: 0 0 var(--space-3xs);
   color: var(--text-primary);
   font-family: var(--font-heading);
@@ -68,36 +107,14 @@
   line-height: 1.2;
 }
 
-.watch-offer-text {
+.mk-coming-item-text {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--text-sm);
   line-height: 1.65;
 }
 
-.watch-sync {
-  width: 100%;
-  padding: var(--space-md) 0;
-  border-top: 1px solid var(--border-subtle);
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.watch-sync-bar {
-  height: 6px;
-  margin: var(--space-sm) 0;
-  overflow: hidden;
-  background: var(--bg-sunken);
-  border-radius: 999px;
-}
-
-.watch-sync-fill {
-  height: 100%;
-  background: var(--accent);
-  border-radius: 999px;
-  transition: width 0.3s ease;
-}
-
-.watch-note {
+.mk-coming-note {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--text-sm);
@@ -105,20 +122,20 @@
   line-height: 1.6;
 }
 
+.mk-coming-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+}
+
 @media (max-width: 47.99rem) {
-  .watch-page {
+  .mk-coming {
     padding: var(--space-xl) 0;
   }
 
-  .watch-lede {
+  .mk-coming-lede {
     font-size: var(--text-base);
   }
-}
-
-/* Plan buttons under the market data card: stack on a narrow screen. */
-.watch-sync-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
 }

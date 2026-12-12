@@ -1,5 +1,5 @@
 // HomePage.tsx — Landing page: the hero, the bento grid, and the cards that
-// lead into Research, Strategies, the Lab, the Watchlist and the Docs.
+// lead into Research, Strategies, the Lab, the Markets page and the Docs.
 import { type ComponentType, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowRight, BookOpen, FlaskConical, Layers, LineChart, Radar } from 'lucide-react';
 
@@ -61,12 +61,12 @@ const TOOLS: ToolData[] = [
     icon: FlaskConical,
   },
   {
-    id: 'watchlist',
-    nav: 'watchlist',
-    title: 'Watchlist',
+    id: 'markets',
+    nav: 'markets',
+    title: 'Markets',
     description:
       'Your market radar: the stocks you follow with live quotes, the market around them, and signals from the strategies you trust.',
-    cta: 'Open your watchlist',
+    cta: 'Open your markets',
     icon: Radar,
   },
   {
