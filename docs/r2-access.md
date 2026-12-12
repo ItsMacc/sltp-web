@@ -11,39 +11,38 @@ casual use, not as a secret.
 
 ## What is true now
 
-Checked on 12 December 2026:
+Checked in the Cloudflare account on 12 December 2026:
+
+- Bucket `sltp-market-data` exists and serves on the custom domain
+  `data.sltp-app.com`. The certificate and the ownership check are active.
+- The `r2.dev` public address is **off**, so the custom domain is the only
+  public door.
+- Bucket CORS allows `https://sltp-app.com`, `https://www.sltp-app.com` and the
+  Vite dev origins, with `GET` and `HEAD`. A read from the site returns the
+  right `access-control-allow-origin`, and a `Range` read returns `206`.
+- A data file ships with `cache-control: public, max-age=604800`, so the edge
+  keeps a copy.
+
+Still open, and this is the work below:
 
 - `GET https://data.sltp-app.com/META/version.txt` returns `200` with no
   `Referer`.
 - The same request with `Referer: https://evil.example/` also returns `200`.
-
-So the bucket is open to every caller today.
+- No WAF custom rule exists on the zone yet.
 
 ## Steps (Cloudflare dashboard, sltp-app.com zone)
 
 The bucket must be served on its own domain for this. A WAF rule does not see
 traffic on the `r2.dev` address.
 
-1. **Custom domain.** R2 > the bucket > Settings > Public access > Custom
-   domains > Connect `data.sltp-app.com`. It is already in use, so this step
-   is likely done.
-2. **Turn off `r2.dev`.** Same page: disable the `r2.dev` public address. If it
-   stays on, anyone can skip the custom domain and the rule below.
-3. **CORS.** R2 > the bucket > Settings > CORS policy. Keep only the site:
+Steps 1 to 3 are done and checked. Step 4 is the part that is left.
 
-   ```json
-   [
-     {
-       "AllowedOrigins": ["https://sltp-app.com"],
-       "AllowedMethods": ["GET", "HEAD"],
-       "AllowedHeaders": ["*"],
-       "MaxAgeSeconds": 3600
-     }
-   ]
-   ```
-
-   `www.sltp-app.com` redirects to the bare domain, so it needs no entry.
+1. **Custom domain.** Done: `data.sltp-app.com` is connected and active.
+2. **Turn off `r2.dev`.** Done: the managed address is disabled.
+3. **CORS.** Done: the site origins are the only ones with a read method.
 4. **WAF rules.** Security > WAF > Custom rules > Create rule. Add two rules.
+   The token in `.env` has no WAF permission, so this is either a dashboard
+   click or one more permission on the token (Zone > WAF > Edit).
    Scope both to the data host.
 
    Rule 1, block a cross-site browser request:
