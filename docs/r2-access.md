@@ -23,66 +23,94 @@ Checked in the Cloudflare account on 12 December 2026:
 - A data file ships with `cache-control: public, max-age=604800`, so the edge
   keeps a copy.
 
-Still open, and this is the work below:
-
-- `GET https://data.sltp-app.com/META/version.txt` returns `200` with no
-  `Referer`.
-- The same request with `Referer: https://evil.example/` also returns `200`.
-- No WAF custom rule exists on the zone yet.
+The WAF rules are now on the zone and tested. See "Rules that are live" below.
 
 ## Steps (Cloudflare dashboard, sltp-app.com zone)
 
 The bucket must be served on its own domain for this. A WAF rule does not see
 traffic on the `r2.dev` address.
 
-Steps 1 to 3 are done and checked. Step 4 is the part that is left.
+Steps 1 to 4 are all done. The rules sit in the zone's custom rules phase, so
+`Security > WAF > Custom rules` in the dashboard shows them.
 
 1. **Custom domain.** Done: `data.sltp-app.com` is connected and active.
 2. **Turn off `r2.dev`.** Done: the managed address is disabled.
 3. **CORS.** Done: the site origins are the only ones with a read method.
-4. **WAF rules.** Security > WAF > Custom rules > Create rule. Add two rules.
-   The token in `.env` has no WAF permission, so this is either a dashboard
-   click or one more permission on the token (Zone > WAF > Edit).
-   Scope both to the data host.
+4. **WAF rules.** Done. The API token now carries Zone WAF Read and Edit.
 
-   Rule 1, block a cross-site browser request:
+## Rules that are live
 
-   - Name: `R2 data: block cross-site`
-   - Expression:
-     ```
-     (http.host eq "data.sltp-app.com" and http.request.headers["sec-fetch-site"][*] eq "cross-site")
-     ```
-   - Action: Block
+Rule 1, block a cross-site browser request:
 
-   Rule 2, block a referer from another site:
+```
+(http.host eq "data.sltp-app.com"
+ and any(http.request.headers["sec-fetch-site"][*] eq "cross-site")
+ and not http.referer contains "localhost"
+ and not http.referer contains "127.0.0.1")
+```
 
-   - Name: `R2 data: block foreign referer`
-   - Expression:
-     ```
-     (http.host eq "data.sltp-app.com" and http.referer ne "" and not http.referer contains "https://sltp-app.com/")
-     ```
-   - Action: Block
+Rule 2, block a referer from another site:
 
-   Both expressions use only features on the free plan: `contains`, `eq`,
-   `ne`, and header lookups. The `matches` operator (regular expressions) needs
-   a paid plan, so it is not used here.
+```
+(http.host eq "data.sltp-app.com"
+ and http.referer ne ""
+ and not http.referer contains "https://sltp-app.com/"
+ and not http.referer contains "localhost"
+ and not http.referer contains "127.0.0.1")
+```
 
-5. **Check.** From a terminal:
+Both actions are Block. Two details cost a round of testing:
 
-   ```bash
-   # No referer: still 200. This keeps the health check and the Python client.
-   curl -s -o /dev/null -w "%{http_code}\n" https://data.sltp-app.com/META/version.txt
+- The header lookup returns a list, so it needs `any(...)` around it. Without
+  `any`, the API rejects the rule with "expected value of type Bool, but got
+  Array<Bool>".
+- The localhost exception keeps the dev server (`http://localhost:5173`) able
+  to download bars. A browser on localhost is cross-site to the data host, so
+  rule 1 would otherwise block every dev download.
 
-   # Foreign referer: now 403.
-   curl -s -o /dev/null -w "%{http_code}\n" \
-     -H "Referer: https://evil.example/" https://data.sltp-app.com/META/version.txt
+Both expressions use only free plan features: `contains`, `eq`, `ne`, `any`
+and header lookups. The `matches` operator (regular expressions) needs a paid
+plan, so it is not used.
 
-   # The site's own referer: 200.
-   curl -s -o /dev/null -w "%{http_code}\n" \
-     -H "Referer: https://sltp-app.com/" https://data.sltp-app.com/META/version.txt
-   ```
+The old `GET /zones/{id}/filters` endpoint still answers 403. It is the retired
+firewall API; the ruleset entrypoint is the one that matters.
 
-   Then open Research on the live site and confirm the data download starts.
+## Check
+
+From a terminal:
+
+```bash
+# No referer: 200. This keeps the health check and the Python client.
+curl -s -o /dev/null -w "%{http_code}\n" https://data.sltp-app.com/META/version.txt
+
+# Foreign referer: 403.
+curl -s -o /dev/null -w "%{http_code}\n" \
+  -H "Referer: https://evil.example/" https://data.sltp-app.com/META/version.txt
+
+# The site's own referer: 200.
+curl -s -o /dev/null -w "%{http_code}\n" \
+  -H "Referer: https://sltp-app.com/" https://data.sltp-app.com/META/version.txt
+```
+
+Result on 12 December 2026, with `META/version.txt`:
+
+| Request | Code |
+| --- | --- |
+| no referer | 200 |
+| `Referer: https://sltp-app.com/` | 200 |
+| same, plus `Sec-Fetch-Site: same-site` | 200 |
+| `Referer: http://localhost:5173/`, cross-site | 200 |
+| `Referer: http://127.0.0.1:5173/`, cross-site | 200 |
+| `Referer: https://evil.example/`, cross-site | 403 |
+| `Referer: https://evil.example/` | 403 |
+| `Referer: https://sltp-app.com.evil.example/` | 403 |
+
+In the browser, against the same host:
+
+- `https://sltp-app.com` fetch: `200`.
+- `http://localhost:5173` fetch: `200`, and a `Range` read on a 44 MB bundle
+  returns `206`.
+- `https://example.com` fetch: refused.
 
 ## What still works, and why
 
