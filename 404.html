@@ -15,6 +15,11 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="theme-color" content="#17161f" />
+    <!-- The data host (data.sltp-app.com) accepts a download only when the
+         Referer names this site, so the policy is pinned here. With it, a
+         cross-origin fetch sends the bare origin, "https://sltp-app.com/",
+         and nothing else. "no-referrer" here would block our own downloads. -->
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
 
     <!-- Search: one page, one identity. Everything below is what Google reads
          to decide the site name and the title link, so the words have to match
