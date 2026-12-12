@@ -9,7 +9,6 @@ import {
   LineChart,
   Layers,
   FlaskConical,
-  Radar,
   MousePointerClick,
   LifeBuoy,
 } from 'lucide-react';
@@ -67,8 +66,8 @@ interface SlidePageProps {
 }
 
 /* One slide per page: an icon, what the page does, and a small tour action.
-   The Research, Strategies and Lab buttons open their page; the Watchlist
-   button stays disabled until that page (and its tour) is ready. */
+   The Research, Strategies and Lab buttons open their page; the Markets
+   button stays disabled until its tour is ready. */
 function SlidePage({ icon: Icon, title, body, ctaLabel, onCta, disabled, disabledNote }: SlidePageProps) {
   return (
     <div className="tsg-slide-inner">
@@ -111,7 +110,7 @@ function SlideFinal() {
    Slideshow shell
    ============================================================ */
 
-const CONTENT_SLIDES = 6; // welcome, research, strategies, lab, watchlist, final
+const CONTENT_SLIDES = 6; // welcome, research, strategies, lab, markets, final
 
 export default function SiteGuide({ open, onClose, onNavigate, index, onIndexChange, onOpenGuideAt }: SiteGuideProps) {
   const [leaving, setLeaving] = useState(false);
@@ -229,12 +228,12 @@ export default function SiteGuide({ open, onClose, onNavigate, index, onIndexCha
         )}
         {index === 4 && (
           <SlidePage
-            icon={Radar}
-            title="Watchlist"
-            body="The Watchlist is the short list a research session keeps coming back to: the names you follow, their quotes, and the published strategies that hold or signal them. It keeps the names and the state of each one in a single view, so a position and the rule behind it sit together."
+            icon={LineChart}
+            title="Markets"
+            body="Markets is the overview plus the short list a research session keeps coming back to: the market around you, the names you follow, their quotes, and the published strategies that hold or signal them."
             ctaLabel="Take the tour"
             disabled
-            disabledNote="The Watchlist tour opens when the Watchlist launches."
+            disabledNote="The Markets tour opens with the page."
           />
         )}
         {index === 5 && <SlideFinal />}

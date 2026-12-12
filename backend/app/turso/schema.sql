@@ -121,3 +121,43 @@ CREATE TABLE IF NOT EXISTS ops_state (
   value TEXT NOT NULL,
   updated_at TEXT
 );
+
+-- Markets page: strategy follows, cached news, and precomputed signals.
+-- follows: one row per account per strategy. extra_symbols is a JSON list.
+CREATE TABLE IF NOT EXISTS strategy_follows (
+  user_id TEXT NOT NULL,
+  strategy_id TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  universe_mode TEXT NOT NULL DEFAULT 'watchlist_only',
+  rebalance_on INTEGER NOT NULL DEFAULT 0,
+  rebalance_scope TEXT NOT NULL DEFAULT 'strategy_only',
+  protect_watchlist INTEGER NOT NULL DEFAULT 1,
+  extra_symbols TEXT NOT NULL DEFAULT '[]',
+  updated_at TEXT,
+  PRIMARY KEY (user_id, strategy_id)
+);
+
+-- news_articles: nightly Alpaca ingest. Shared across accounts (no user_id).
+CREATE TABLE IF NOT EXISTS news_articles (
+  symbol TEXT NOT NULL,
+  date TEXT NOT NULL,
+  headline TEXT NOT NULL,
+  summary TEXT NOT NULL DEFAULT '',
+  url TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT 'alpaca',
+  PRIMARY KEY (symbol, date, headline)
+);
+CREATE INDEX IF NOT EXISTS idx_news_symbol_date ON news_articles(symbol, date);
+
+-- strategy_signals: nightly precompute, shared across accounts.
+CREATE TABLE IF NOT EXISTS strategy_signals (
+  date TEXT NOT NULL,
+  strategy_id TEXT NOT NULL,
+  symbol TEXT NOT NULL,
+  signal TEXT NOT NULL,
+  stop REAL,
+  target REAL,
+  reason TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (date, strategy_id, symbol)
+);
+CREATE INDEX IF NOT EXISTS idx_signals_date_strategy ON strategy_signals(date, strategy_id);

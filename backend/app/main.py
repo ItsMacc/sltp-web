@@ -40,6 +40,7 @@ from app.users.provision import router as provision_router
 from app.users.results import router as results_router
 from app.users.settings import router as settings_router
 from app.users.watchlist import router as watchlist_router
+from app.users.markets import router as markets_router
 
 app = FastAPI(title="SLTP engine API", version="0.2.0")
 app.include_router(provision_router)
@@ -48,6 +49,7 @@ app.include_router(portfolio_router)
 app.include_router(account_router)
 app.include_router(api_keys_router)
 app.include_router(watchlist_router)
+app.include_router(markets_router)
 app.include_router(results_router)
 app.include_router(lab_projects_router)
 app.include_router(lab_strategies_router)

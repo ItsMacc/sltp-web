@@ -50,6 +50,8 @@ def catalogue() -> set[str]:
 
 
 # -------- The Pull --------
+# store_lines() parses pull_news() output lines into Turso rows. Import is
+# guarded so the CLI print path works without DB env vars.
 def pull_news(days: int = DAYS, cap: int = CALL_CAP) -> list[str]:
     """Returns `TICKER;DATE;HEADLINE;CONTENT` lines for the last `days` days."""
     key = os.environ.get("ALPACA_API_KEY") or ""
@@ -97,6 +99,28 @@ def pull_news(days: int = DAYS, cap: int = CALL_CAP) -> list[str]:
         time.sleep(PAUSE)
 
     return lines
+
+
+def store_lines(lines: list[str]) -> int:
+    """Parses TICKER;DATE;HEADLINE;CONTENT lines into news_articles rows."""
+    rows: list[dict] = []
+    for line in lines or []:
+        parts = (line or "").split(";", 3)
+        if len(parts) != 4:
+            continue
+        symbol, day, headline, content = [p.strip() for p in parts]
+        if not symbol or not day or not headline:
+            continue
+        rows.append({"symbol": symbol.upper(), "date": day[:10],
+                     "headline": headline, "summary": content, "source": "alpaca"})
+    if not rows:
+        return 0
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        from app.turso import userdata  # noqa: E402
+        return userdata.insert_news_articles(rows)
+    except Exception:
+        return 0
 
 
 # -------- Entry --------

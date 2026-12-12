@@ -1,0 +1,552 @@
+/* MarketsPage.css — terminal mosaic: full-width tape, tall stocks panel,
+   small signal and news tiles, wide strategies panel, desk strip.
+   Widths use % and min(); spacing uses --space-*; breakpoints in rem. */
+
+.markets-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  width: min(72rem, 100%); /* ≈1152px terminal measure */
+  margin: 0 auto;
+  padding: var(--space-2xl) 0;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.markets-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+}
+
+.markets-eyebrow {
+  margin: 0;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.markets-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-heading);
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+.markets-lede {
+  margin: var(--space-2xs) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-base);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.markets-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  margin: 0;
+  padding: var(--space-2xs) var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.markets-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--radius-full);
+  background: var(--success);
+  flex: none;
+}
+
+.mk-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--space-md);
+  width: 100%;
+  min-width: 0;
+}
+
+.mk-panel {
+  min-width: 0;
+  padding: var(--space-md);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.mk-panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
+  padding-bottom: var(--space-2xs);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.mk-kicker {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.mk-head-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-align: right;
+}
+
+.mk-muted {
+  margin: 0 0 var(--space-sm);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.mk-fine {
+  margin: var(--space-sm) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-style: italic;
+}
+
+.mk-big {
+  margin: 0 0 var(--space-2xs);
+  color: var(--text-primary);
+  font-family: var(--font-heading);
+  font-size: var(--text-lg);
+}
+
+/* Full-bleed tape: accent gradient, so it reads purple in light mode
+   (indigo -> violet) and orange in dark mode (amber -> gold). */
+.mk-today {
+  grid-column: 1 / -1;
+  background: linear-gradient(135deg, var(--accent), var(--brand-mark));
+  border-color: transparent;
+  color: var(--text-inverse);
+}
+
+.mk-today .mk-kicker {
+  color: var(--text-inverse);
+}
+
+.mk-today .mk-head-note,
+.mk-today .mk-fine,
+.mk-today .mk-muted {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.mk-tape {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mk-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  padding: var(--space-sm);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: transparent;
+  min-width: 0;
+}
+
+.mk-today .mk-cell {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.mk-today .mk-pill {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+.mk-today .mk-pill.is-up,
+.mk-today .mk-pill.is-down {
+  background: #fff;
+}
+
+.mk-today .mk-pill.is-up {
+  color: #15803d;
+}
+
+.mk-today .mk-pill.is-down {
+  color: #b91c1c;
+}
+
+.mk-cell-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2xs);
+  font-size: var(--text-sm);
+}
+
+.mk-cell-price {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-base);
+}
+
+.mk-cell-label {
+  color: inherit;
+  opacity: 0.65;
+  font-size: var(--text-xs);
+}
+
+.mk-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-2xs);
+  border-radius: var(--radius-full);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+  background: var(--bg-surface-hover);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.mk-pill.is-up {
+  background: rgba(var(--success-rgb, 5, 150, 105), 0.14);
+  color: var(--success);
+}
+
+.mk-pill.is-down {
+  background: rgba(var(--error-rgb, 220, 38, 38), 0.12);
+  color: var(--error);
+}
+
+/* Tall + small tiles */
+.mk-stocks {
+  grid-column: 1 / span 7;
+  grid-row: span 2;
+}
+
+.mk-signals,
+.mk-news {
+  grid-column: 8 / -1;
+}
+
+.mk-strats {
+  grid-column: 1 / span 8;
+}
+
+.mk-learn {
+  grid-column: 9 / -1;
+}
+
+.mk-desk {
+  grid-column: 1 / -1;
+}
+
+.mk-search {
+  margin-bottom: var(--space-sm);
+}
+
+.mk-input,
+.mk-field input,
+.mk-field select {
+  width: 100%;
+  max-width: 100%;
+  padding: var(--space-2xs) var(--space-sm);
+  color: var(--text-primary);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+
+.mk-matches {
+  margin: 0 0 var(--space-sm);
+  padding: 0;
+  list-style: none;
+}
+
+.mk-match-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-2xs) 0;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
+.mk-stock-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.mk-stock-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-2xs) 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.mk-stock-id {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  min-width: 0;
+}
+
+.mk-stock-price {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.mk-stock-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+}
+
+.mk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+.mk-link {
+  color: var(--accent);
+  font-size: var(--text-sm);
+}
+
+.mk-follows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mk-follow {
+  padding: var(--space-sm) 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.mk-follow:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.mk-follow.is-on {
+  border-left: 0.1875rem solid var(--accent);
+  padding-left: var(--space-sm);
+}
+
+.mk-follow-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.mk-follow-head p {
+  margin: var(--space-3xs) 0 0;
+}
+
+.mk-follow-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+.mk-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.mk-field.mk-wide,
+.mk-check-actions,
+.mk-check-rows {
+  grid-column: 1 / -1;
+}
+
+.mk-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.mk-check-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.mk-check-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mk-check-rows li {
+  padding: var(--space-3xs) 0;
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
+.mk-nums {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.mk-learn-tabs {
+  display: flex;
+  gap: var(--space-2xs);
+  margin-bottom: var(--space-sm);
+}
+
+.mk-learn-text {
+  margin: 0 0 var(--space-sm);
+  color: var(--text-primary);
+  font-size: var(--text-base);
+  line-height: 1.65;
+}
+
+.mk-desk-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-sm);
+  padding: 0;
+  list-style: none;
+}
+
+.mk-desk-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  padding: var(--space-sm);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-canvas);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+.mk-desk-cell b {
+  color: var(--text-primary);
+}
+
+.markets-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-style: italic;
+}
+
+@media (max-width: 64rem) {
+  .mk-tape {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .mk-stocks,
+  .mk-strats {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+
+  .mk-signals,
+  .mk-news,
+  .mk-learn {
+    grid-column: 1 / -1;
+  }
+
+  .mk-desk-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .markets-page {
+    padding: var(--space-xl) 0;
+  }
+
+  .mk-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mk-today,
+  .mk-stocks,
+  .mk-signals,
+  .mk-news,
+  .mk-strats,
+  .mk-learn,
+  .mk-desk {
+    grid-column: 1 / -1;
+  }
+
+  .mk-signals {
+    order: 2;
+  }
+
+  .mk-stocks {
+    order: 3;
+  }
+
+  .mk-tape {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mk-follow-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mk-desk-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .markets-lede {
+    font-size: var(--text-base);
+  }
+}

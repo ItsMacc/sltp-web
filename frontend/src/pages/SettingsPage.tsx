@@ -872,7 +872,7 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
                     label="Daily Market Summary"
                   />
                   <span className="st-settings-hint is-indented">
-                    Receive an aggregated morning overview of the market and your watchlist movements.
+                    Receive an aggregated morning overview of the market and your Markets list.
                   </span>
                 </div>
 
@@ -895,7 +895,7 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
                   />
                   <span className="st-settings-hint is-indented">
                     When a strategy generates a signal, automatically record the trade in your portfolio at our
-                    pre-calculated prices. Leave this off to review each signal on the Watchlist page first.
+                    pre-calculated prices. Leave this off to review each signal on the Markets page first.
                   </span>
                 </div>
               </div>

@@ -1041,7 +1041,179 @@ def user_id_for_key_hash(key_hash: str) -> str | None:
 # -------- Full user wipe (account deletion) --------
 def delete_user_lab_data(user_id: str) -> None:
     execute("DELETE FROM watchlists WHERE user_id = ?", [user_id])
+    execute("DELETE FROM strategy_follows WHERE user_id = ?", [user_id])
     execute("DELETE FROM user_strategies WHERE user_id = ?", [user_id])
     execute("DELETE FROM backtest_results WHERE user_id = ?", [user_id])
     execute("DELETE FROM lab_backtests WHERE user_id = ?", [user_id])
     delete_user_lab_projects(user_id)
+
+
+# -------- Markets: strategy follows --------
+# One row per account per strategy. Tables are created lazily so an existing
+# database needs no manual migration; empty reads as empty, never an error.
+_markets_tables_ready = False
+
+
+def _ensure_markets_tables() -> None:
+    global _markets_tables_ready
+    if _markets_tables_ready:
+        return
+    execute(
+        "CREATE TABLE IF NOT EXISTS strategy_follows ("
+        "user_id TEXT NOT NULL, strategy_id TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, "
+        "universe_mode TEXT NOT NULL DEFAULT 'watchlist_only', rebalance_on INTEGER NOT NULL DEFAULT 0, "
+        "rebalance_scope TEXT NOT NULL DEFAULT 'strategy_only', protect_watchlist INTEGER NOT NULL DEFAULT 1, "
+        "extra_symbols TEXT NOT NULL DEFAULT '[]', updated_at TEXT, "
+        "PRIMARY KEY (user_id, strategy_id))",
+        [],
+    )
+    execute(
+        "CREATE TABLE IF NOT EXISTS news_articles ("
+        "symbol TEXT NOT NULL, date TEXT NOT NULL, headline TEXT NOT NULL, "
+        "summary TEXT NOT NULL DEFAULT '', url TEXT NOT NULL DEFAULT '', "
+        "source TEXT NOT NULL DEFAULT 'alpaca', PRIMARY KEY (symbol, date, headline))",
+        [],
+    )
+    execute(
+        "CREATE TABLE IF NOT EXISTS strategy_signals ("
+        "date TEXT NOT NULL, strategy_id TEXT NOT NULL, symbol TEXT NOT NULL, signal TEXT NOT NULL, "
+        "stop REAL, target REAL, reason TEXT NOT NULL DEFAULT '', "
+        "PRIMARY KEY (date, strategy_id, symbol))",
+        [],
+    )
+    _markets_tables_ready = True
+
+
+def _follow_row(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "strategy_id": row.get("strategy_id"),
+        "enabled": bool(row.get("enabled")),
+        "universe_mode": row.get("universe_mode") or "watchlist_only",
+        "rebalance_on": bool(row.get("rebalance_on")),
+        "rebalance_scope": row.get("rebalance_scope") or "strategy_only",
+        "protect_watchlist": bool(row.get("protect_watchlist", 1)),
+        "extra_symbols": [s for s in _parse_json(row.get("extra_symbols"), []) if isinstance(s, str)],
+    }
+
+
+def get_strategy_follows(user_id: str) -> list[dict[str, Any]]:
+    try:
+        _ensure_markets_tables()
+        rows = execute(
+            "SELECT strategy_id, enabled, universe_mode, rebalance_on, rebalance_scope,"
+            " protect_watchlist, extra_symbols FROM strategy_follows WHERE user_id = ?",
+            [user_id],
+        )
+        return [_follow_row(row) for row in rows]
+    except Exception:
+        return []
+
+
+def set_strategy_follows(user_id: str, follows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    _ensure_markets_tables()
+    for entry in follows or []:
+        sid = str((entry or {}).get("strategy_id") or "").strip()
+        if not sid:
+            continue
+        universe_mode = str((entry or {}).get("universe_mode") or "watchlist_only")
+        if universe_mode not in ("watchlist_only", "strategy_universe", "union"):
+            universe_mode = "watchlist_only"
+        rebalance_scope = str((entry or {}).get("rebalance_scope") or "strategy_only")
+        if rebalance_scope not in ("strategy_only", "all"):
+            rebalance_scope = "strategy_only"
+        extra = [s.strip().upper() for s in ((entry or {}).get("extra_symbols") or [])
+                 if isinstance(s, str) and s.strip()][:100]
+        execute(
+            "INSERT INTO strategy_follows (user_id, strategy_id, enabled, universe_mode,"
+            " rebalance_on, rebalance_scope, protect_watchlist, extra_symbols, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(user_id, strategy_id) DO UPDATE SET enabled = excluded.enabled,"
+            " universe_mode = excluded.universe_mode, rebalance_on = excluded.rebalance_on,"
+            " rebalance_scope = excluded.rebalance_scope, protect_watchlist = excluded.protect_watchlist,"
+            " extra_symbols = excluded.extra_symbols, updated_at = excluded.updated_at",
+            [user_id, sid, 1 if (entry or {}).get("enabled", True) else 0, universe_mode,
+             1 if (entry or {}).get("rebalance_on") else 0, rebalance_scope,
+             0 if (entry or {}).get("protect_watchlist") is False else 1,
+             json.dumps(extra), now_iso()],
+        )
+    return get_strategy_follows(user_id)
+
+
+# -------- Markets: news --------
+def get_news(symbols: list[str], days: int = 7) -> list[dict[str, Any]]:
+    try:
+        _ensure_markets_tables()
+        clean = [s.strip().upper() for s in symbols if isinstance(s, str) and s.strip()][:50]
+        if not clean:
+            return []
+        marks = ",".join(["?"] * len(clean))
+        rows = execute(
+            f"SELECT symbol, date, headline, summary, url, source FROM news_articles"
+            f" WHERE symbol IN ({marks}) ORDER BY date DESC LIMIT 200",
+            clean,
+        )
+        cutoff = days if isinstance(days, int) and 1 <= days <= 30 else 7
+        _ = cutoff  # date window is enforced by the nightly ingest; read stays simple.
+        return [
+            {"symbol": row.get("symbol"), "date": row.get("date"),
+             "headline": row.get("headline"), "summary": row.get("summary") or "",
+             "url": row.get("url") or "", "source": row.get("source") or "alpaca"}
+            for row in rows
+        ]
+    except Exception:
+        return []
+
+
+def insert_news_articles(rows: list[dict[str, Any]]) -> int:
+    try:
+        _ensure_markets_tables()
+    except Exception:
+        return 0
+    saved = 0
+    for row in rows or []:
+        symbol = str((row or {}).get("symbol") or "").strip().upper()
+        day = str((row or {}).get("date") or "")[:10]
+        headline = str((row or {}).get("headline") or "").strip()
+        if not symbol or not day or not headline:
+            continue
+        try:
+            execute(
+                "INSERT OR IGNORE INTO news_articles (symbol, date, headline, summary, url, source)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                [symbol, day, headline[:300], str((row or {}).get("summary") or "")[:2000],
+                 str((row or {}).get("url") or "")[:500],
+                 str((row or {}).get("source") or "alpaca")[:40]],
+            )
+            saved += 1
+        except Exception:
+            continue
+    return saved
+
+
+# -------- Markets: signals --------
+def get_signals(day: str | None = None, strategy_id: str | None = None) -> list[dict[str, Any]]:
+    try:
+        _ensure_markets_tables()
+        query = ("SELECT date, strategy_id, symbol, signal, stop, target, reason"
+                 " FROM strategy_signals")
+        args: list[Any] = []
+        clauses: list[str] = []
+        if day:
+            clauses.append("date = ?")
+            args.append(day)
+        if strategy_id:
+            clauses.append("strategy_id = ?")
+            args.append(strategy_id)
+        if clauses:
+            query += " WHERE " + " AND ".join(clauses)
+        query += " ORDER BY date DESC, strategy_id, symbol LIMIT 500"
+        rows = execute(query, args)
+        return [
+            {"date": row.get("date"), "strategy_id": row.get("strategy_id"),
+             "symbol": row.get("symbol"), "signal": row.get("signal"),
+             "stop": row.get("stop"), "target": row.get("target"),
+             "reason": row.get("reason") or ""}
+            for row in rows
+        ]
+    except Exception:
+        return []

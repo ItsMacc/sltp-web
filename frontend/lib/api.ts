@@ -129,8 +129,9 @@ export function clearLocalUserData(): void {
     // sit in localStorage forever holding a previous account's badges.
     localStorage.removeItem('sltp_learn_progress');
     // Watchlist setup and items, namespaced per account like the learn cache.
+    // Markets follows use the same per-account pattern.
     for (const k of Object.keys(localStorage)) {
-      if (k.startsWith(WATCHLIST_SETUP_PREFIX) || k.startsWith(WATCHLIST_ITEMS_PREFIX)) {
+      if (k.startsWith(WATCHLIST_SETUP_PREFIX) || k.startsWith(WATCHLIST_ITEMS_PREFIX) || k.startsWith(MARKETS_FOLLOWS_PREFIX)) {
         localStorage.removeItem(k);
       }
     }
@@ -148,6 +149,9 @@ const LEARN_CACHE_PREFIX = 'sltp_learn_progress.';
 // Shared with watchlistStore.ts — the watchlist setup and items, same deal.
 const WATCHLIST_SETUP_PREFIX = 'sltp_watchlist_setup.';
 const WATCHLIST_ITEMS_PREFIX = 'sltp_watchlist.';
+
+// Shared with marketsFollows.ts — followed strategies on the Markets page.
+const MARKETS_FOLLOWS_PREFIX = 'sltp_markets_follows.';
 
 /**
  * Asks the API to provision this account.

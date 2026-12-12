@@ -18,7 +18,7 @@ const PAGE_TITLES: Record<string, string> = {
   research: `Research — ${SITE}`,
   strategies: `Strategies — ${SITE}`,
   lab: `Lab — ${SITE}`,
-  watchlist: `Watchlist — ${SITE}`,
+  markets: `Markets — ${SITE}`,
   learn: `Learn — ${SITE}`,
   notfound: `Page not found — ${SITE}`,
   settings: `Settings — ${SITE}`,

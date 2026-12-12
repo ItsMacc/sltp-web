@@ -8,7 +8,7 @@
 // visit. Old links that still carry "#/..." are rewritten once, in
 // adoptHashAddress().
 
-export const TAB_ROUTES = ['home', 'docs', 'research', 'strategies', 'lab', 'watchlist', 'learn', 'settings', 'guide', 'notfound'] as const;
+export const TAB_ROUTES = ['home', 'docs', 'research', 'strategies', 'lab', 'markets', 'learn', 'settings', 'guide', 'notfound'] as const;
 
 export type TabRoute = (typeof TAB_ROUTES)[number];
 export type LegalRoute = 'privacy' | 'terms';
@@ -49,6 +49,9 @@ export function readLocation(pathname: string = cleanPath()): Route {
   if (pathname === LEARN_ROOT || pathname.startsWith(LEARN_PREFIX)) return { tab: 'home', legal: null };
   if (pathname === '/' || pathname === '') return { tab: 'home', legal: null };
   if (pathname === '/guide') return { tab: 'guide', legal: null };
+  // Old address for the Markets page. The tab moved from /watchlist to
+  // /markets; a saved link still lands on the same page.
+  if (pathname === '/watchlist') return { tab: 'markets', legal: null };
   if (pathname.startsWith(LAB_WORKSPACE_PREFIX)) return { tab: 'lab', legal: null };
 
   if (pathname.startsWith(LEGAL_PREFIX)) {
@@ -79,6 +82,7 @@ export const pathForLabWorkspace = (workspaceId: string): string => `${LAB_WORKS
     at their own address, so nothing has to be replaced. */
 export function isKnownPath(pathname: string = cleanPath()): boolean {
   if (pathname === DOCS_ROOT || pathname.startsWith(DOCS_PREFIX)) return true;
+  if (pathname === '/watchlist') return true;
   if (pathname === LEARN_ROOT || pathname.startsWith(LEARN_PREFIX)) return true;
   if (pathname.startsWith(LAB_WORKSPACE_PREFIX)) return pathname.length > LAB_WORKSPACE_PREFIX.length;
   if (pathname.startsWith(LEGAL_PREFIX)) return isLegal(pathname.slice(LEGAL_PREFIX.length));
