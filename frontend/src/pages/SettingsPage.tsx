@@ -17,7 +17,7 @@ import { SUPPORT_EMAIL } from '../data/contact';
 import { readStorageReport, type StorageReport } from '../store/storageReport';
 import { PLAN_LABEL, type DataPlan } from '../store/plan';
 import DataPlanDialog from '../components/DataPlanDialog';
-import { Check, Copy, KeyRound, Trash2 } from 'lucide-react';
+import { Bell, Check, Code, Copy, FlaskConical, KeyRound, SlidersHorizontal, Trash2, User } from 'lucide-react';
 import { listApiKeys, createApiKey, revokeApiKey, type ApiKeySummary } from '../../lib/api';
 import {
   readLabRunSettings,
@@ -455,66 +455,95 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
   return (
     <div className="st-settings-layout">
       <div className="st-settings-container">
-        <h1 className="st-settings-header-title">Settings</h1>
+        <header className="st-settings-hero">
+          <p className="st-settings-eyebrow">Account</p>
+          <h1 className="st-settings-title">Settings</h1>
+          <p className="st-settings-lede-hero">
+            Tune SLTP to how you work. Changes save to your account.
+          </p>
+        </header>
 
         <div className="st-settings-grid">
           {/* Sidebar Navigation */}
-          <div className="st-settings-sidebar">
+          <nav className="st-settings-sidebar" aria-label="Settings sections">
             <button
               type="button"
+              aria-current={activeSubTab === 'profile' ? 'page' : undefined}
               className={`st-settings-nav-item ${activeSubTab === 'profile' ? 'is-active' : ''}`}
               onClick={() => { setActiveSubTab('profile'); setMessage(null); }}
             >
-              <div className="st-settings-nav-title">Profile</div>
-              <div className="st-settings-nav-desc">Your account details</div>
+              <User size={16} aria-hidden="true" className="st-settings-nav-icon" />
+              <span className="st-settings-nav-copy">
+                <span className="st-settings-nav-title">Profile</span>
+                <span className="st-settings-nav-desc">Name and account</span>
+              </span>
             </button>
 
             <button
               type="button"
+              aria-current={activeSubTab === 'preferences' ? 'page' : undefined}
               className={`st-settings-nav-item ${activeSubTab === 'preferences' ? 'is-active' : ''}`}
               onClick={() => { setActiveSubTab('preferences'); setMessage(null); }}
             >
-              <div className="st-settings-nav-title">Preferences</div>
-              <div className="st-settings-nav-desc">Shape your experience</div>
+              <SlidersHorizontal size={16} aria-hidden="true" className="st-settings-nav-icon" />
+              <span className="st-settings-nav-copy">
+                <span className="st-settings-nav-title">Preferences</span>
+                <span className="st-settings-nav-desc">Theme, charts, data</span>
+              </span>
             </button>
 
             <button
               type="button"
+              aria-current={activeSubTab === 'editor' ? 'page' : undefined}
               className={`st-settings-nav-item ${activeSubTab === 'editor' ? 'is-active' : ''}`}
               onClick={() => { setActiveSubTab('editor'); setMessage(null); }}
             >
-              <div className="st-settings-nav-title">Code editor</div>
-              <div className="st-settings-nav-desc">Lab editor appearance</div>
+              <Code size={16} aria-hidden="true" className="st-settings-nav-icon" />
+              <span className="st-settings-nav-copy">
+                <span className="st-settings-nav-title">Code editor</span>
+                <span className="st-settings-nav-desc">Lab editing</span>
+              </span>
             </button>
 
             <button
               type="button"
+              aria-current={activeSubTab === 'lab' ? 'page' : undefined}
               className={`st-settings-nav-item ${activeSubTab === 'lab' ? 'is-active' : ''}`}
               onClick={() => { setActiveSubTab('lab'); setMessage(null); }}
             >
-              <div className="st-settings-nav-title">Lab backtests</div>
-              <div className="st-settings-nav-desc">Run dates and trading costs</div>
+              <FlaskConical size={16} aria-hidden="true" className="st-settings-nav-icon" />
+              <span className="st-settings-nav-copy">
+                <span className="st-settings-nav-title">Lab backtests</span>
+                <span className="st-settings-nav-desc">Dates and costs</span>
+              </span>
             </button>
 
             <button
               type="button"
+              aria-current={activeSubTab === 'notifications' ? 'page' : undefined}
               className={`st-settings-nav-item ${activeSubTab === 'notifications' ? 'is-active' : ''}`}
               onClick={() => { setActiveSubTab('notifications'); setMessage(null); }}
             >
-              <div className="st-settings-nav-title">Notifications & Alerts</div>
-              <div className="st-settings-nav-desc">Manage signal feeds</div>
+              <Bell size={16} aria-hidden="true" className="st-settings-nav-icon" />
+              <span className="st-settings-nav-copy">
+                <span className="st-settings-nav-title">Notifications</span>
+                <span className="st-settings-nav-desc">Signals and alerts</span>
+              </span>
             </button>
 
             <button
               type="button"
+              aria-current={activeSubTab === 'api' ? 'page' : undefined}
               className={`st-settings-nav-item ${activeSubTab === 'api' ? 'is-active' : ''}`}
               onClick={() => { setActiveSubTab('api'); setMessage(null); loadApiKeys(); }}
             >
-              <div className="st-settings-nav-title">API keys</div>
-              <div className="st-settings-nav-desc">Use the API from your machine</div>
+              <KeyRound size={16} aria-hidden="true" className="st-settings-nav-icon" />
+              <span className="st-settings-nav-copy">
+                <span className="st-settings-nav-title">API keys</span>
+                <span className="st-settings-nav-desc">Scripts and access</span>
+              </span>
             </button>
-
-          </div>
+          </nav>
 
           <div className="st-settings-card">
             {message && (
@@ -527,10 +556,9 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
             {activeSubTab === 'profile' && (
               <div className="st-settings-section">
                 <div className="st-settings-section-heading">
-                  <span className="st-settings-step">01</span>
                   <h2>Profile</h2>
+                  <p className="st-settings-section-lede">How your account appears across SLTP.</p>
                 </div>
-                <div className="st-settings-divider" />
 
                 <div className="st-settings-field">
                   <label className="st-settings-label">Full name</label>
@@ -545,13 +573,12 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
                 <div className="st-settings-field">
                   <label className="st-settings-label">Email address</label>
                   <Input type="email" value={userEmail} disabled />
-                  <span className="st-settings-hint">Your email is managed by your authentication provider.</span>
+                  <span className="st-settings-hint">Managed by your sign-in provider.</span>
                 </div>
 
                 <div className="st-settings-field">
-                  <label className="st-settings-label">Account created</label>
+                  <label className="st-settings-label">Member since</label>
                   <Input type="text" value={accountCreated} disabled />
-                  <span className="st-settings-hint">System registration timestamp.</span>
                 </div>
 
                 {/* Read-only: the level lives on the account row, and only an
@@ -560,22 +587,19 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
                   <div className="st-settings-field">
                     <label className="st-settings-label">Plan</label>
                     <Input type="text" value={planTier.toUpperCase()} disabled />
-                    <span className="st-settings-hint">Your account level. Contact support to change it.</span>
+                    <span className="st-settings-hint">Contact support to change your plan.</span>
                   </div>
                 )}
 
-                <div className="st-settings-field is-danger">
-                  <label className="st-settings-label is-danger">Danger Zone</label>
-                  <span className="st-settings-hint is-warning">
-                    Permanently delete your account and all associated configuration data.
-                  </span>
-                  <span className="st-settings-hint">
-                    Not sure it is what you want? Write to{' '}
+                <div className="st-settings-danger">
+                  <h3>Delete account</h3>
+                  <p className="st-settings-hint">
+                    This removes your account and its data for good. If you are unsure, write to{' '}
                     <a className="st-settings-link" href={`mailto:${SUPPORT_EMAIL}`}>
                       {SUPPORT_EMAIL}
                     </a>{' '}
                     first.
-                  </span>
+                  </p>
                   <Button
                     variant="secondary"
                     size="sm"
@@ -592,10 +616,12 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
             {activeSubTab === 'preferences' && (
               <div className="st-settings-section">
                 <div className="st-settings-section-heading">
-                  <span className="st-settings-step">02</span>
                   <h2>Preferences</h2>
+                  <p className="st-settings-section-lede">Appearance, charts and the market data on this device.</p>
                 </div>
-                <div className="st-settings-divider" />
+
+                <div className="st-settings-group">
+                  <h3 className="st-settings-group-title">Appearance</h3>
 
                 <div className="st-settings-field">
                   <label className="st-settings-label">Theme</label>
@@ -630,13 +656,13 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
                     ]}
                   />
                   <span className="st-settings-hint">
-                    A foreign listing opens in the currency its own exchange quotes, next to the
-                    venue it trades on. This is what the “Show in my currency” button on that
-                    quote converts to. Until you pick a code here, it follows this browser's time
-                    zone and then its language; a currency our FX table does not quote shows in US
-                    dollars.
+                    The currency used by the “Show in my currency” button on foreign quotes.
                   </span>
                 </div>
+                </div>
+
+                <div className="st-settings-group">
+                  <h3 className="st-settings-group-title">Charts</h3>
 
                 <div className="st-settings-field">
                   <label className="st-settings-label">Default timeframe</label>
@@ -694,7 +720,7 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
                       { label: '90 bars', value: '90' },
                     ]}
                   />
-                  <span className="st-settings-hint">How many trading days the chart shows when it first loads. You can always zoom in and out.</span>
+                  <span className="st-settings-hint">Default zoom when a chart first loads. You can zoom in and out.</span>
                 </div>
 
                 <div className="st-settings-field">
@@ -711,7 +737,7 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
                     ]}
                   />
                   <span className="st-settings-hint">
-                    The most candles the price chart draws at once. Older history is still there; pan right to reach it.
+                    The most candles drawn at once. Older history is still there.
                   </span>
                   {isHeavyChartLimit(chartMaxBars) && (
                     <span className="st-settings-hint is-caution" role="status">
@@ -720,8 +746,12 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
                   )}
                 </div>
 
-                <div className="st-settings-field">
-                  <label className="st-settings-label">Market data plan</label>
+                </div>
+
+                <div className="st-settings-group">
+                  <h3 className="st-settings-group-title">Market data</h3>
+                  <div className="st-settings-field">
+                    <label className="st-settings-label">Market data plan</label>
                   <div className="st-settings-plan">
                     <RadioGroup
                       name="dataPlan"
@@ -733,8 +763,7 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
                       ]}
                     />
                     <span className="st-settings-hint">
-                      How much market history this device keeps. Each plan downloads all of its
-                      own bar files once, so a chart or a run never waits for one.
+                      How much market history this device keeps. Each plan downloads its own files once.
                       {marketSync.planFloor && (
                         <> This device currently reads back to {marketSync.planFloor}.</>
                       )}
@@ -763,30 +792,24 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
                     ]}
                   />
                   <span className="st-settings-hint">
-                    How often this browser checks for new market data. It covers the daily Open,
-                    High, Low and Close prices we publish. Your portfolio and projects are saved
-                    to your account either way.
+                    How often this browser checks for new daily prices. Your work saves to your account either way.
                   </span>
                   <span className="st-settings-hint">
-                    <strong>Every day:</strong> charts, strategies and the Lab include
-                    yesterday&apos;s session, at a few megabytes on the days the check runs.{' '}
-                    <strong>Every week:</strong> data can be up to {updateHorizonDays('weekly')} days
-                    old until the next check.{' '}
-                    <strong>Every month:</strong> up to {updateHorizonDays('monthly')} days arrive
-                    together on the first check of the month.
+                    <strong>Every day:</strong> charts and runs include yesterday&apos;s session.{' '}
+                    <strong>Every week:</strong> data can be up to {updateHorizonDays('weekly')} days old.{' '}
+                    <strong>Every month:</strong> up to {updateHorizonDays('monthly')} days arrive at once.
                   </span>
                   <span className="st-settings-hint is-caution">
-                    Recommended: every day. The default is every week, which keeps our
-                    market-data requests low enough that everyone can keep downloading.
+                    Every day is best. Weekly is the default to keep downloads light for everyone.
                   </span>
                 </div>
 
                 <div className="st-settings-field">
-                  <label className="st-settings-label">Market data cached in this browser</label>
+                  <label className="st-settings-label">Market data on this device</label>
                   <span className="st-settings-hint">
                     {marketSync.totalFiles === 0
-                      ? 'Nothing has been downloaded yet. The first visit fills this in the background.'
-                      : `${marketSync.loadedFiles.length} of ${marketSync.totalFiles} history files are stored here (${PLAN_LABEL[marketSync.plan]} plan; a chart reads the published archive and a backtest stores the years it uses), about ${Math.round(marketSync.bytesLoaded / 1_000_000)} MB. Dataset date: ${marketSync.datasetDate ?? marketSync.version ?? 'unknown'}.`}
+                      ? 'Nothing downloaded yet. The first visit fills this in the background.'
+                      : `${marketSync.loadedFiles.length} of ${marketSync.totalFiles} files stored here (${PLAN_LABEL[marketSync.plan]} plan), about ${Math.round(marketSync.bytesLoaded / 1_000_000)} MB. Data date: ${marketSync.datasetDate ?? marketSync.version ?? 'unknown'}.`}
                   </span>
                   {marketSync.error && (
                     <span className="st-settings-hint is-caution" role="status">
@@ -809,17 +832,14 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
                     </Button>
                   </div>
                   <span className="st-settings-hint">
-                    Deletes the market files stored in this browser and fetches the small index
-                    files again (about 16 MB). Charts still read the published archive, and a
-                    backtest downloads the years it uses. Use it when a file keeps re-downloading
-                    or a chart shows a gap. Your account, watchlist and projects are untouched,
-                    and you stay signed in.
+                    Use it when a file keeps re-downloading or a chart shows a gap. Your account and projects stay untouched.
                   </span>
                   {repairNote && (
                     <span className="st-settings-hint is-caution" role="status">
                       {repairNote}
                     </span>
                   )}
+                </div>
                 </div>
               </div>
             )}
@@ -828,10 +848,9 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
             {activeSubTab === 'notifications' && (
               <div className="st-settings-section">
                 <div className="st-settings-section-heading">
-                  <span className="st-settings-step">05</span>
-                  <h2>Notifications & Alerts</h2>
+                  <h2>Notifications</h2>
+                  <p className="st-settings-section-lede">Choose what SLTP tells you about.</p>
                 </div>
-                <div className="st-settings-divider" />
 
                 <div className="st-settings-field">
                   <Checkbox
@@ -895,10 +914,9 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
             {activeSubTab === 'editor' && (
               <div className="st-settings-section">
                 <div className="st-settings-section-heading">
-                  <span className="st-settings-step">03</span>
                   <h2>Code editor</h2>
+                  <p className="st-settings-section-lede">How code looks in the Lab.</p>
                 </div>
-                <div className="st-settings-divider" />
 
                 <div className="st-settings-field">
                   <label className="st-settings-label">Font size</label>
@@ -974,10 +992,9 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
             {activeSubTab === 'lab' && (
               <div className="st-settings-section">
                 <div className="st-settings-section-heading">
-                  <span className="st-settings-step">04</span>
                   <h2>Lab backtests</h2>
+                  <p className="st-settings-section-lede">Defaults for new backtest runs.</p>
                 </div>
-                <div className="st-settings-divider" />
 
                 <div className="st-settings-field">
                   <label className="st-settings-label">Start date</label>
@@ -1063,7 +1080,7 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
                       onChange={(e) => setLabRunSettings((current) => ({ ...current, borrowPct: e.target.value }))}
                     />
                   </div>
-                  <div className="st-settings-lab-field">
+                  <div className="st-settings-field">
                     <label className="st-settings-label">Minimum fill ($)</label>
                     <Input
                       type="number"
@@ -1100,14 +1117,12 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
             {activeSubTab === 'api' && (
               <div className="st-settings-section">
                 <div className="st-settings-section-heading">
-                  <span className="st-settings-step">06</span>
                   <h2>API keys</h2>
+                  <p className="st-settings-section-lede">Let a script call the API as you.</p>
                 </div>
-                <div className="st-settings-divider" />
 
                 <p className="st-settings-lede">
-                  A key lets a script call the API as you. Treat it like a password and
-                  keep it off shared machines.
+                  Treat a key like a password. Keep it off shared machines.
                 </p>
 
                 <div className="st-settings-field">
@@ -1223,6 +1238,7 @@ export default function SettingsPage({ userId, userEmail, initialName, onProfile
             )}
 
             <div className="st-settings-footer" hidden={activeSubTab === 'api'}>
+              <span className="st-settings-footer-note">Saves to your account.</span>
               <Button
                 variant="primary"
                 size="md"
