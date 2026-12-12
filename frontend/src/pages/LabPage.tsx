@@ -1,18 +1,19 @@
-// LabPage.tsx — Lab home: a hero in the Home page's voice, the workspace
-// panel, and the notes that explain what a run returns. Workspaces are the
-// only thing the reader sees; their files sit inside and open together.
+// LabPage.tsx: Lab home with a selling hero, the workspace panel, and the
+// reasons to test here. Workspaces are the only thing the reader sees;
+// their files sit inside and open together.
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  ArrowLeftRight,
   ArrowRight,
   ChevronDown,
-  Coins,
+  Database,
   FileCode,
   Folder,
-  History,
-  PieChart,
+  GitCompare,
+  Receipt,
   Search,
+  ShieldCheck,
   Trash2,
+  TrendingUp,
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -65,7 +66,7 @@ function apiErrorMessage(message: string): string | null {
 /** "Oct 21, 2026" from the ISO timestamps the store keeps. */
 function formatDate(iso: string): string {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
@@ -79,57 +80,56 @@ function fileLabel(path: string): string {
   return path.replace(/^workspace\//, '');
 }
 
-/* ---------- About the engine ----------
-   A short lesson, not a feature wall. A reader should finish it knowing what
-   the engine does, in what order, and where it is wrong about the market. */
+/* ---------- Why test here ----------
+   Sell the outcome, not the machinery. A reader should finish knowing what
+   they get, how fast, and why they can trust the answer. */
 
-/* The three things a reader sets up before a run, in order. */
+/* The three steps from idea to answer, in order. */
 const FLOW: { title: string; text: string }[] = [
   {
-    title: 'Build the universe',
-    text: 'Choose every company your strategy can trade: US stocks, US ETFs, and stocks from 14 international markets. The engine checks that each name has history on your start date, and moves forward until it does.',
+    title: 'Define the universe',
+    text: 'Select US equities and ETFs, include international exchanges, or restrict to a custom ticker list. Securities are filtered by historical availability on the simulation start date.',
   },
   {
-    title: 'Define your rules',
-    text: 'Write the rules that decide when to open a trade and when to close it. Use indicators on the daily bar, such as a moving average or a momentum rank, and set the exit rules you want.',
+    title: 'Implement strategy logic',
+    text: 'Write signal and sizing rules in Python, or modify existing reference implementations for momentum, trend, and mean-reversion models.',
   },
   {
-    title: 'Custom execution settings',
-    text: 'Adjust how orders behave: fees, slippage, order size, and caps on how much one name can hold. The engine applies your settings and puts those costs inside the price it records.',
+    title: 'Evaluate and compare runs',
+    text: 'Inspect net returns, risk metrics, and individual fills with commissions and slippage applied. Benchmark multiple iterations side by side across identical date ranges.',
   },
 ];
 
-/* What the engine handles, so the reader does not code it. */
+/* What testing here buys the reader. */
 const FEATURES: { title: string; text: string; icon: ReactNode }[] = [
   {
-    title: 'Long and short',
-    icon: <ArrowLeftRight size={16} aria-hidden="true" />,
-    text: 'Hold both directions, with the size you allow. A position cannot borrow more than your equity.',
+    title: 'Trade long and short',
+    icon: <TrendingUp size={16} aria-hidden="true" />,
+    text: 'Go long or short with position limits. This keeps one large position from deciding the whole result.',
   },
   {
-    title: 'Split adjustments',
-    icon: <PieChart size={16} aria-hidden="true" />,
-    text: 'Prices are adjusted for splits, so a split never looks like a crash in your chart.',
+    title: 'Trading costs included',
+    icon: <Receipt size={16} aria-hidden="true" />,
+    text: 'Fees and slippage come out of every trade automatically. The result reflects trading as it happens.',
   },
   {
-    title: 'Dividends',
-    icon: <Coins size={16} aria-hidden="true" />,
-    text: 'Cash dividends are paid into your account while a position is open.',
+    title: 'Corporate actions handled',
+    icon: <Database size={16} aria-hidden="true" />,
+    text: 'Splits and dividends are handled for you. Prices stay consistent over time, and payouts are added while you hold.',
   },
   {
-    title: 'A record of each run',
-    icon: <History size={16} aria-hidden="true" />,
-    text: 'Every run keeps its own trades and results, so you can compare one idea with another.',
+    title: 'Runs you can compare',
+    icon: <GitCompare size={16} aria-hidden="true" />,
+    text: 'Each run keeps its trades and metrics. Compare curves against the benchmark in the same view.',
   },
 ];
 
-/* What the model does not do. Each line is a reader's possible assumption. */
-const LIMITS: string[] = [
-  'Intraday prices. Every decision uses the daily bar.',
-  'Partial fills. An order fills whole or not at all.',
-  'Market impact. The fixed slippage is the only cost of size.',
-  'Borrow fees on a short, and interest on idle cash.',
-  'Corporate actions other than dividends.',
+/* Stated briefly, in plain words. The full detail lives in the docs. */
+const HONESTY: string[] = [
+  'Daily bars only. No intraday prices.',
+  'Orders fill whole or not at all.',
+  'Fixed slippage stands in for market impact.',
+  'No borrow fees or interest on cash.',
 ];
 
 /* ---------- Docs pages in reading order ---------- */
@@ -310,6 +310,10 @@ export default function LabPage({ onNavigate }: LabPageProps) {
     else onNavigate?.('docs');
   };
 
+  const goToStrategies = () => {
+    onNavigate?.('strategies');
+  };
+
   // The wizard adds a strategy file to an existing workspace, or creates a
   // workspace and its first file. The workspace is the only thing we open.
   const handleCreateFromWizard = async (input: NewWorkspaceInput) => {
@@ -423,26 +427,23 @@ export default function LabPage({ onNavigate }: LabPageProps) {
     <div className="lab-root">
       <div className="lab-page">
         <section className="lab-hero" aria-labelledby="lab-hero-title">
+          <p className="lab-hero-eyebrow">SLTP Lab</p>
           <h1 id="lab-hero-title" className="lab-hero-title">
-            A Python workspace for your own strategies.
-            {/* The sentence break is the natural one at this size: without it the
-                balance puts "Test" at the end of the first line. Hidden on narrow
-                screens, where the headline wraps on its own. */}
-            <br className="lab-hero-break" />{' '}
+            Python research environment for your strategies.
           </h1>
 
           <p className="lab-hero-lede">
-            Write the strategy in Python, run it on daily bars back to 1998, and read the result
-            in this tab.
+            Develop and evaluate trading strategies against nearly three decades of
+            historical data, and analyze performance metrics against market benchmarks.
           </p>
 
           <div className="lab-hero-actions">
             <Button variant="primary" size="lg" className="lab-hero-new" onClick={() => startWizard()}>
-              New strategy
+              Create project
               <ArrowRight size={18} className="lab-btn-icon" />
             </Button>
-            <Button variant="link" size="sm" className="lab-hero-link" onClick={() => goToDocs()}>
-              Read the docs
+            <Button variant="link" size="sm" className="lab-hero-link" onClick={goToStrategies}>
+              See example strategies
               <ArrowRight size={14} className="lab-btn-icon" />
             </Button>
           </div>
@@ -451,7 +452,12 @@ export default function LabPage({ onNavigate }: LabPageProps) {
         <section className="lab-ws" aria-labelledby="workspace-title">
           <div className="lab-ws-header">
             <div>
-              <h2 id="workspace-title" className="lab-ws-title">Workspaces</h2>
+              <p className="lab-eyebrow">Your work</p>
+              <h2 id="workspace-title" className="lab-ws-title">Your strategies, ready to pick up</h2>
+              <p className="lab-ws-lede">
+                Everything you start lives here. Open a workspace to keep working,
+                or start fresh when you want a clean slate.
+              </p>
             </div>
             <span className="lab-ws-count">
               {plural(workspaces.length, 'workspace')}, {plural(fileCount, 'file')}
@@ -543,7 +549,7 @@ export default function LabPage({ onNavigate }: LabPageProps) {
                       className="lab-ws-state-action"
                       onClick={() => startWizard()}
                     >
-                      New strategy
+                      Create project
                     </Button>
                   </li>
                 )}
@@ -642,20 +648,19 @@ export default function LabPage({ onNavigate }: LabPageProps) {
 
         <section className="lab-section lab-about" aria-labelledby="lab-about-title">
           <header className="lab-about-head">
-            <p className="lab-eyebrow">The engine</p>
-            <h2 id="lab-about-title" className="lab-about-title">About the engine</h2>
+            <h2 id="lab-about-title" className="lab-about-title">Backtests that show the full trade history</h2>
             <p className="lab-about-lede">
-              A backtest here is a daily simulation that walks the calendar one session at a time.
-              It calls your code with the bars that have already closed and keeps the books itself:
-              cash, lots, stops, dividends and costs. You write the idea. It does the accounting,
-              and it refuses the shortcuts that make a bad idea look good.
+              Every backtest generates a detailed results page comparing your strategy against the broader market. SLTP allows you to inspect individual buy and sell orders, verify the exact fees and slippage applied to each position, and download the underlying numbers to review outside the browser.
             </p>
           </header>
 
+          <p className="lab-about-sub lab-flow-kicker">Research workflow</p>
           <ol className="lab-flow">
-            {FLOW.map((step) => (
+            {FLOW.map((step, index) => (
               <li key={step.title} className="lab-flow-step">
-                <span className="lab-flow-dot" aria-hidden="true" />
+                <span className="lab-flow-num" aria-hidden="true">
+                  {String(index + 1).padStart(2, '0')}
+                </span>
                 <h3 className="lab-flow-title">{step.title}</h3>
                 <p className="lab-flow-text">{step.text}</p>
               </li>
@@ -664,7 +669,7 @@ export default function LabPage({ onNavigate }: LabPageProps) {
 
           <div className="lab-about-grid">
             <div>
-              <h3 className="lab-about-sub">What it does for you</h3>
+              <h3 className="lab-about-sub">What you get</h3>
               <ul className="lab-features">
                 {FEATURES.map((feature) => (
                   <li key={feature.title} className="lab-feature">
@@ -679,9 +684,12 @@ export default function LabPage({ onNavigate }: LabPageProps) {
             </div>
 
             <div>
-              <h3 className="lab-about-sub">What it leaves out</h3>
+              <h3 className="lab-about-sub">Honest about limits</h3>
+              <p className="lab-honesty-lede">
+                Lab does not model everything. Here is where it draws the line:
+              </p>
               <ul className="lab-limits">
-                {LIMITS.map((limit) => (
+                {HONESTY.map((limit) => (
                   <li key={limit} className="lab-limit">
                     {limit}
                   </li>
@@ -689,21 +697,42 @@ export default function LabPage({ onNavigate }: LabPageProps) {
               </ul>
 
               <div className="lab-bias">
-                <h4 className="lab-bias-title">The data is not survivorship free</h4>
+                <h4 className="lab-bias-title">
+                  <ShieldCheck size={16} aria-hidden="true" />
+                  A note on history
+                </h4>
                 <p className="lab-bias-text">
-                  The universe holds the companies that still trade. When a company stops trading,
-                  it leaves the data, so no strategy can buy it, even one that would have bought
-                  it before it failed. Those losses never reach your result. Over a few years this
-                  adds little. Over decades it can add more.
+                  Our data covers companies that still trade. Names that left the market
+                  leave the data too, which can flatter long tests. Compare against the
+                  benchmark and check if the edge still holds.
                 </p>
-                <p className="lab-bias-text">
-                  So take every result with care. Compare a curve with the benchmark, and ask
-                  whether the edge still holds once the names that are missing are counted. A
-                  strategy that only works by holding the winners that lived was never really
-                  tested.
-                </p>
+                <button type="button" className="lab-inline-link" onClick={() => goToDocs()}>
+                  Read how results are calculated
+                </button>
               </div>
             </div>
+          </div>
+        </section>
+
+        <section className="lab-cta" aria-labelledby="lab-cta-title">
+          <div className="lab-cta-copy">
+            <p className="lab-cta-eyebrow">Get started</p>
+            <h2 id="lab-cta-title" className="lab-cta-title">
+              Open a project and run your first backtest.
+            </h2>
+            <p className="lab-cta-text">
+              Start from a Python template with market data wired in. Edit the rules
+              and check the trades.
+            </p>
+          </div>
+          <div className="lab-cta-actions">
+            <Button variant="primary" size="md" onClick={() => startWizard()}>
+              Create project
+              <ArrowRight size={16} className="lab-btn-icon" />
+            </Button>
+            <Button variant="secondary" size="md" onClick={goToStrategies}>
+              Browse strategies
+            </Button>
           </div>
         </section>
       </div>

@@ -34,6 +34,15 @@
   padding-top: 5rem; /* 80px */
 }
 
+.lab-hero-eyebrow {
+  margin: 0 0 var(--space-sm);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
 /* The Lab runs a touch larger than the site default: at laptop distance its
    copy read small. Every size in this file is either one of these tokens or is
    raised in place to match, so the whole page scales as one unit. */
@@ -86,24 +95,56 @@
   width: 100%;
 }
 
+.lab-hero-note {
+  margin: var(--space-md) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+/* Proof band: four quick reasons to believe, one row on desktop. */
+.lab-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-sm);
+  margin: var(--space-xl) 0 0;
+  padding: 0;
+}
+
+.lab-stat {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--space-2xs);
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.lab-stat-value {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-heading);
+  font-size: clamp(1.75rem, 2.6vw, 2.125rem);
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.lab-stat-label {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
 .lab-btn-icon {
   margin-left: var(--space-2xs);
 }
 
 .lab-hero-note {
-  margin: 0 0 0 auto;
+  margin: var(--space-md) 0 0;
   color: var(--text-muted);
   font-size: var(--text-sm);
-  text-align: right;
-}
-
-/* Not enough width for three things on one line: the note drops to its own
-   line but stays in the row instead of jumping to the far edge. */
-@media (max-width: 63.99rem) {
-  .lab-hero-note {
-    margin-left: 0;
-    text-align: left;
-  }
+  text-align: left;
 }
 
 .lab-inline-link {
@@ -148,9 +189,11 @@
 
 .lab-ws-title {
   margin: 0;
-  font-family: var(--font-sans);
-  font-size: var(--text-lg); /* 18px */
-  font-weight: 600;
+  font-family: var(--font-heading);
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
   color: var(--text-primary);
 }
 
@@ -458,22 +501,6 @@
   .lab-ws-actions {
     opacity: 1;
   }
-}
-
-.lab-ws-open {
-  padding: 0 var(--space-2xs);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  font-family: var(--font-sans);
-  font-size: 1rem; /* 16px */
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: color 0.15s ease;
-}
-
-.lab-ws-open:hover {
-  color: var(--text-primary);
 }
 
 /* ---------- Expand / collapse ----------
@@ -949,6 +976,84 @@
 }
 
 
+.lab-flow-kicker {
+  margin: var(--space-xl) 0 0;
+}
+
+.lab-flow-num {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.lab-honesty-lede {
+  margin: 0 0 var(--space-sm);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.65;
+}
+
+.lab-bias-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+/* Closing note: one compact banner, two actions. */
+.lab-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  margin-top: var(--space-2xl);
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--accent-faint);
+}
+
+.lab-cta-copy {
+  min-width: 0;
+  max-width: 30rem;
+}
+
+.lab-cta-eyebrow {
+  margin: 0 0 var(--space-2xs);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 0.75rem; /* 12px */
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.lab-cta-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-heading);
+  font-size: clamp(1.25rem, 2vw, 1.5rem);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.lab-cta-text {
+  margin: var(--space-2xs) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.lab-cta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  flex: 0 0 auto;
+}
+
 /* Opening a project swaps the whole page for the editor, so the fallback is
    the centred loading screen rather than a line of text. */
 .lab-opening {
@@ -1102,6 +1207,21 @@
     padding: 1.25rem;
   }
 
+  .lab-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lab-cta {
+    flex-direction: column;
+    align-items: stretch;
+    padding: var(--space-lg);
+  }
+
+  .lab-cta-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
 }
 
 /* Phones: the project count moves under the name, so the row keeps one
@@ -1162,7 +1282,7 @@
 .lab-ws-stat strong {
   color: var(--text-primary);
   font-family: var(--font-heading);
-  font-size: var(--text-2xl);
+  font-size: var(--text-xl);
   font-weight: 400;
   line-height: 1;
 }
@@ -1239,7 +1359,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-primary);
-  font-size: var(--text-lg);
+  font-size: var(--text-base);
   font-weight: 600;
   line-height: 1.25;
 }
@@ -1334,6 +1454,7 @@
 .lab-ws-open:hover:not(:disabled) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
+  color: var(--text-inverse);
 }
 
 .lab-ws-open:disabled {
