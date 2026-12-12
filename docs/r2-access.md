@@ -105,6 +105,27 @@ Steps 1 to 3 are done and checked. Step 4 is the part that is left.
   hotlink case, and it is the point.
 - `curl` with a referer from another site. `curl` with no referer still passes.
 
+## The CLI, later
+
+Empty referers are allowed for now. A `curl` call, the Render health check and
+the Python client all keep working.
+
+The stronger path, when the CLI needs its own door:
+
+1. The CLI stores a key in `~/.sltp/credentials`: `sltp add <username>
+   <api_key>`.
+2. The key is the one the site already mints under Settings > API keys. The
+   backend keeps only its SHA-256 hash (`backend/app/users/api_keys.py`), so
+   the check is a hash lookup, not a plain compare.
+3. The CLI sends the key to the API and gets back a short-lived signed data
+   link, or the key itself as a header on every data request.
+4. The WAF rule then accepts a request with a valid token and nothing else.
+   Signed tokens need the WAF function `is_timed_hmac_valid_v0()`, which is a
+   Pro plan feature, or a Worker in front of the bucket.
+
+Until that exists, keep the empty referer allowed. Blocking it now breaks the
+CLI and the health check for no gain.
+
 ## If a real gate is needed
 
 The stronger options both cost more than a header rule:
