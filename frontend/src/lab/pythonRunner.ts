@@ -10,6 +10,7 @@
 // — the reader is told, and the next call boots a fresh one.
 
 import { call, onKernelCrash, onKernelMessage, supervise } from '../store/kernel';
+import { linkCredentials } from '../../lib/dataLink';
 import type { LabLogEntry } from './backtestTypes';
 import type { EngineRunSettings } from './runSettings';
 import type { RunResult } from './pythonTypes';
@@ -169,12 +170,16 @@ onKernelCrash((reason) => {
   publish({ status: 'idle', version: null, detail: null, engine: null, market: null, warning: null });
 });
 
-/** Boots the Lab's half of the kernel once. Repeated calls are free. */
+/** Boots the Lab's half of the kernel once. Repeated calls are free. The
+    login rides along: a first run that beats the sync to the metadata tables
+    downloads them through signed links. */
 export function loadPython(): void {
   if (state.status === 'loading' || state.status === 'ready' || warming) return;
   warming = true;
   publish({ status: 'loading', error: null, detail: 'Loading Python…', engine: null, market: null, warning: null });
-  void call('lab-warm', {}, WARM_TIMEOUT_MS)
+  void linkCredentials()
+    .catch(() => ({ apiBase: '', token: null as string | null }))
+    .then((creds) => call('lab-warm', { ...creds }, WARM_TIMEOUT_MS))
     .catch((error: unknown) => {
       publish({
         status: 'error',
@@ -268,9 +273,14 @@ export function runPython(
       resolve,
       timer,
     };
-    void call('run-project', { filename, code, files, settings }, RUN_TIMEOUT_MS + 5_000, (id) => {
-      if (activeRun) activeRun.id = id;
-    }).catch((error: unknown) => {
+    void linkCredentials()
+      .catch(() => ({ apiBase: '', token: null as string | null }))
+      .then((creds) =>
+        call('run-project', { filename, code, files, settings, ...creds }, RUN_TIMEOUT_MS + 5_000, (id) => {
+          if (activeRun) activeRun.id = id;
+        }),
+      )
+      .catch((error: unknown) => {
       settle({
         ok: false,
         error: error instanceof Error ? error.message : 'the run failed',

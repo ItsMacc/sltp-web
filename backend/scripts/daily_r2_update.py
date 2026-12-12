@@ -1,4 +1,4 @@
-"""Daily R2 upsert for the market archive sltp 0.1.45 reads.
+"""Daily R2 upsert for the market archive sltp 0.1.47 reads.
 
 USAGE (from backend/):
   ../.venv/bin/python scripts/daily_r2_update.py   # cron/launchd runs this nightly

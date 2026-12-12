@@ -1,6 +1,8 @@
 // lib/api.ts — Thin authed fetch helpers for the FastAPI backend.
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+import { API_BASE, clearDataLinks } from './dataLink';
+
+export { API_BASE };
 
 export interface StrategyCatalogEntry {
   id: string;
@@ -118,6 +120,7 @@ export function invalidatePortfolio(): void {
  */
 export function clearLocalUserData(): void {
   invalidatePortfolio();
+  clearDataLinks();
   try {
     // Earned badges + progress, per user (see progress.ts) — remove every
     // learn cache, not just one account's.

@@ -29,7 +29,7 @@ const PYODIDE_INDEX_URL = 'https://cdn.jsdelivr.net/pyodide/v314.0.7/full/';
     numpy, pyarrow and python-dateutil all ship in the Pyodide distribution
     and are loaded as binary packages, because a WASM runtime cannot use the
     CPython wheels on PyPI. */
-const SLTP_VERSION = '0.1.45';
+const SLTP_VERSION = '0.1.47';
 
 /** The slice of the Pyodide JS API this worker touches. */
 /** The Lab's analyser pins: the same wheels the Lab used to install itself. */
@@ -67,13 +67,13 @@ interface StrategyInit {
 }
 
 type Incoming =
-  | { id: number; kind: 'init'; strategies: StrategyInit[] }
-  | { id: number; kind: 'run'; key: string; start: string; end: string | null }
-  | { id: number; kind: 'lab-load'; start: string; end: string | null }
-  | { id: number; kind: 'python'; code: string }
+  | { id: number; kind: 'init'; strategies: StrategyInit[]; apiBase?: string; token?: string | null }
+  | { id: number; kind: 'run'; key: string; start: string; end: string | null; apiBase?: string; token?: string | null }
+  | { id: number; kind: 'lab-load'; start: string; end: string | null; apiBase?: string; token?: string | null }
+  | { id: number; kind: 'python'; code: string; apiBase?: string; token?: string | null }
   // The Lab shares this interpreter now. Its program is executed into its own
   // namespace, so the two pages share a Pyodide without sharing names.
-  | { id: number; kind: 'lab-warm' }
+  | { id: number; kind: 'lab-warm'; apiBase?: string; token?: string | null }
   | {
       id: number;
       kind: 'run-project';
@@ -81,6 +81,8 @@ type Incoming =
       code: string;
       files: { name: string; content: string }[];
       settings?: Record<string, unknown>;
+      apiBase?: string;
+      token?: string | null;
     }
   | {
       id: number;
@@ -271,7 +273,7 @@ def run_terminal(code):
 
 def prime_remote_cache():
     # The page's sync writes the bucket tree into the OPFS directory mounted
-    # at ~/.sltp/cache, and that is already the layout sltp 0.1.45 reads:
+    # at ~/.sltp/cache, and that is already the layout sltp 0.1.47 reads:
     #   MARKET_DATA/symbol_catalog.parquet
     #   MARKET_DATA/fx.parquet
     #   MARKET_DATA/DAILY/<market>/<anything>.bin
@@ -312,11 +314,18 @@ def prime_remote_cache():
         remote.sync_actions()
 `;
 
-/** Sync downloads through the browser's own network stack. open_url decodes
-    to text, which corrupts parquet beyond its ASCII magic, so the response
-    is read as an arraybuffer without a text step. Anything sltp fetches
-    through here lands in the mounted OPFS files, where the main-thread
-    sync counts it like any download of its own. */
+/** Sync downloads through the login's signed links, not the public bucket.
+    open_url decodes to text, which corrupts parquet beyond its ASCII magic,
+    so the response is read as an arraybuffer without a text step. The worker
+    cannot await the main thread, so it mints its own link with a synchronous
+    request: the key is cut out of sltp's own bucket URL, the link route signs
+    it, and the bytes come from that link. Anything sltp fetches through here
+    lands in the mounted OPFS files, where the main-thread sync counts it
+    like any download of its own.
+
+    The login arrives with every message that may download (init, run,
+    lab-load, python, lab-warm, run-project) and is kept on globals the bridge
+    reads: a token from an earlier login is exactly what a 401 names. */
 const FETCH_BRIDGE = `
 _BRIDGE_STATS = {"seconds": 0.0, "bytes": 0, "files": 0}
 
@@ -333,11 +342,37 @@ def enable_browser_fetch():
 
     def _bridge(url, dest):
         from pathlib import Path
-        from js import Uint8Array, XMLHttpRequest
+        from urllib.parse import quote as _quote
+        from js import Uint8Array, XMLHttpRequest, _SLTP_API_BASE, _SLTP_API_TOKEN
+        import json as _json
+
+        base = str(_SLTP_API_BASE or "")
+        token = str(_SLTP_API_TOKEN or "")
+        # sltp builds its own bucket URL from the pinned base below; the link
+        # route wants just the key.
+        prefix = _remote.REMOTE_BASE_URL.rstrip("/") + "/"
+        text = str(url)
+        if text.startswith(prefix):
+            key = text[len(prefix):]
+        else:
+            key = text.rsplit("data.sltp-app.com/", 1)[-1]
+        if not base or not token or token == "None":
+            raise IOError("sign in to download market data")
+        link = XMLHttpRequest.new()
+        link.open("GET", base + "/api/data/link?key=" + _quote(key, safe=""), False)
+        link.setRequestHeader("Authorization", "Bearer " + token)
+        link.send(None)
+        if link.status == 401:
+            raise IOError("market download refused: sign in again")
+        if link.status != 200:
+            raise IOError(f"download link failed with status {link.status}")
+        data_url = _json.loads(str(link.responseText)).get("url", "")
+        if not data_url:
+            raise IOError("the download link came back empty")
 
         started = time.perf_counter()
         request = XMLHttpRequest.new()
-        request.open("GET", str(url), False)
+        request.open("GET", str(data_url), False)
         request.responseType = "arraybuffer"
         request.send(None)
         if request.status != 200:
@@ -358,6 +393,11 @@ def enable_browser_fetch():
 let pyodide: PyodideApi | null = null;
 let booted = false;
 let cacheMounted = false;
+
+/** The fetch bridge's login before the first message sets it: empty, so a
+gap download fails as "sign in" instead of an import error. */
+(globalThis as Record<string, unknown>)._SLTP_API_BASE ??= '';
+(globalThis as Record<string, unknown>)._SLTP_API_TOKEN ??= null;
 
 /** The Lab's namespace, created on its first request and reused after that. */
 let labGlobals: Record<string, unknown> | null = null;
@@ -587,6 +627,15 @@ async function analyzeRequest(message: Extract<Incoming, { kind: 'analyze' }>): 
 
 self.onmessage = async (event: MessageEvent<Incoming>) => {
   const message = event.data;
+  // The bridge's login, refreshed with every message that may download: a
+  // token from an earlier visit is what a 401 would name.
+  const creds = message as { apiBase?: unknown; token?: unknown };
+  if (typeof creds.apiBase === 'string' && creds.apiBase) {
+    (globalThis as Record<string, unknown>)._SLTP_API_BASE = creds.apiBase;
+  }
+  if (creds.token === null || typeof creds.token === 'string') {
+    (globalThis as Record<string, unknown>)._SLTP_API_TOKEN = creds.token;
+  }
   try {
     if (message.kind === 'init') {
       await boot(message.strategies);

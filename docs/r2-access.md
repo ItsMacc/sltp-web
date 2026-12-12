@@ -75,7 +75,30 @@ plan, so it is not used.
 The old `GET /zones/{id}/filters` endpoint still answers 403. It is the retired
 firewall API; the ruleset entrypoint is the one that matters.
 
-## Check
+## Signed links are live (the real gate)
+
+Checked 12 December 2026. The WAF rules above are now the second layer:
+readers no longer touch the public bucket at all.
+
+- **Backend.** `GET /api/data/link?key=...` (`backend/app/data_link.py`)
+  checks the login — a Supabase session token or an `sltp_` API key — then
+  signs one archive key for 60 seconds. Only `MARKET_DATA/*.bin|*.parquet`
+  plus `META/manifest.json` and `META/version.txt` can be signed. Replies are
+  ~350 bytes. Needs `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`
+  and `CLOUDFLARE_URL` on the host (all four are set on Render).
+- **Web.** `frontend/lib/dataLink.ts` mints one link per key and reuses it
+  until it is close to expiring. Manifest, bundles, and `Range` reads all go
+  through it (`sync.ts`, `remoteBars.ts`). The engine worker's fetch bridge
+  mints its own links with sync requests (`engine.worker.ts`); the login
+  rides along with every kernel message that may download. Signed out, the
+  reader is told to sign in. Verified in the browser: link `200`, manifest
+  `200`, bundle `Range` `206`.
+- **CLI.** `sltp data login --token <key>` stores the key; data commands use
+  signed links and fall back to the public bucket only when the route is
+  missing. Verified working.
+
+The WAF rules stay: they still block hotlinks from other sites for anything
+that reads the custom domain directly (health check, CLI fallback).
 
 From a terminal:
 

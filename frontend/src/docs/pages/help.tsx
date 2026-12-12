@@ -131,7 +131,7 @@ export const HELP: DocGroup = {
         { kind: 'h3', id: 'capacity', text: 'Why did downloads pause in the past?' },
         {
           kind: 'p',
-          text: <>Earlier builds sent every download through a small gateway Worker with a monthly read allowance, and a busy month could exhaust it. That gateway is gone. The browser now reads the public bucket directly, the same host the Python engine uses, so there is no monthly allowance left to exhaust.</>,
+          text: <>Earlier builds sent every download through a small gateway Worker with a monthly read allowance, and a busy month could exhaust it. That gateway is gone. The browser now downloads through short-lived signed links minted for the reader&apos;s login, so there is no monthly allowance left to exhaust.</>,
         },
         {
           kind: 'p',
@@ -179,6 +179,42 @@ export const HELP: DocGroup = {
       title: 'Changelog',
       lead: 'What changed in the documentation and in the engine surface it describes.',
       blocks: [
+        { kind: 'h2', id: 'release-0-1-47', text: 'Release 0.1.47 — December 2026' },
+        {
+          kind: 'p',
+          text: <>One fix: <C>_atr_stop</C> reads the bar arrays it is given. Results do not move: the 2020 buy-and-hold baseline still reads <C>118.0106477949049</C>.</>,
+        },
+        {
+          kind: 'ul',
+          items: [
+            <><strong><C>_atr_stop</C> works.</strong> The helper read <C>data.highss</C> and <C>data.lowss</C>, which <C>StockData</C> never exposed, so any call raised <C>AttributeError</C> in 0.1.44 through 0.1.46. It now reads <C>data.highs</C>, <C>data.lows</C> and <C>data.closes</C>. Nothing else changed.</>,
+          ],
+        },
+        {
+          kind: 'callout',
+          tone: 'note',
+          title: 'Nothing to migrate',
+          text: <>A strategy written for <C>0.1.42</C> through <C>0.1.46</C> runs on <C>0.1.47</C> unchanged. The browser engine and the Lab are pinned to it, and the backend requires <C>sltp&gt;=0.1.47</C>.</>,
+        },
+        { kind: 'h2', id: 'release-0-1-46', text: 'Release 0.1.46 — December 2026' },
+        {
+          kind: 'p',
+          text: <>Faster fixed-list runs, signed downloads for logged-in readers, and a flatter metadata read. Results do not move: the 2020 buy-and-hold baseline still reads <C>118.0106477949049</C>.</>,
+        },
+        {
+          kind: 'ul',
+          items: [
+            <><strong>The universe is lazy.</strong> Declaring <C>histories</C> with no default still loads every ticker&apos;s bars, but writing <C>histories=None</C> skips that read and hands the strategy a membership set instead. A fixed-list run drops from tens of seconds to about one.</>,
+            <><strong>Downloads are signed when logged in.</strong> <C>sltp data login</C> stores one API token, and the engine then reads through short-lived signed links instead of the public bucket. Without a token it reads the public bucket as before.</>,
+            <><strong>Metadata is one flat file.</strong> The catalog, corporate actions and FX table are derived into <C>metadata.bin</C> beside the parquet, so the read path no longer imports pyarrow. The parquet stays the source of truth and the file is rebuilt when a source changes.</>,
+          ],
+        },
+        {
+          kind: 'callout',
+          tone: 'note',
+          title: 'Nothing to migrate',
+          text: <>A strategy written for <C>0.1.42</C> through <C>0.1.45</C> runs on <C>0.1.47</C> unchanged. The browser engine and the Lab are pinned to it, and the backend requires <C>sltp&gt;=0.1.47</C>.</>,
+        },
         { kind: 'h2', id: 'release-0-1-45', text: 'Release 0.1.45 — November 2026' },
         {
           kind: 'p',
@@ -199,7 +235,7 @@ export const HELP: DocGroup = {
           kind: 'callout',
           tone: 'note',
           title: 'Nothing to migrate',
-          text: <>A strategy written for <C>0.1.42</C> or <C>0.1.44</C> runs on <C>0.1.45</C> unchanged. The browser engine and the Lab are pinned to it, and the backend requires <C>sltp&gt;=0.1.45</C>.</>,
+          text: <>A strategy written for <C>0.1.42</C> or <C>0.1.44</C> runs on <C>0.1.47</C> unchanged. The browser engine and the Lab are pinned to it, and the backend requires <C>sltp&gt;=0.1.47</C>.</>,
         },
         { kind: 'h2', id: 'release-0-1-44', text: 'Release 0.1.44 — November 2026' },
         {
@@ -252,8 +288,8 @@ volume = data.volumes[-20:]`,
         {
           kind: 'callout',
           tone: 'warning',
-          title: '_atr_stop is still broken in 0.1.45',
-          text: <>The shipped helper reads <C>data.highss</C> and <C>data.lowss</C>, and <C>StockData</C> exposes neither, so <C>self._atr_stop(trade, 2.0)</C> raises <C>AttributeError</C> in 0.1.44 and 0.1.45 alike. Compute the ATR from <C>data.highs</C>, <C>data.lows</C> and <C>data.closes</C> yourself, or use <C>_trailing_stop</C>.</>,
+          title: '_atr_stop was broken in 0.1.44 through 0.1.46',
+          text: <>The shipped helper read <C>data.highss</C> and <C>data.lowss</C>, which <C>StockData</C> never exposed, so <C>self._atr_stop(trade, 2.0)</C> raised <C>AttributeError</C>. Fixed in <C>0.1.47</C>: it reads <C>data.highs</C>, <C>data.lows</C> and <C>data.closes</C>.</>,
         },
         { kind: 'h2', id: 'release-0-1-41', text: 'Release 0.1.41 — November 2026' },
         {
@@ -411,16 +447,16 @@ Order(ticker, position_type, allocation, stop_loss, take_profit, meta_data, sizi
           kind: 'table',
           head: ['Runtime', 'Pinned sltp version'],
           rows: [
-            ['Browser engine (Pyodide)', '0.1.45'],
-            ['Lab (Pyodide)', '0.1.45'],
-            ['Backend', '>=0.1.45'],
+            ['Browser engine (Pyodide)', '0.1.47'],
+            ['Lab (Pyodide)', '0.1.47'],
+            ['Backend', '>=0.1.47'],
           ],
         },
         {
           kind: 'callout',
           tone: 'note',
           title: 'Versioning',
-          text: <>These docs track the <C>sltp</C> package on PyPI. The browser engine is pinned to <C>sltp 0.1.45</C>; the backend requires <C>sltp&gt;=0.1.45</C>. The backend and the site release separately; the headings below name behaviour, not a tagged build.</>,
+          text: <>These docs track the <C>sltp</C> package on PyPI. The browser engine is pinned to <C>sltp 0.1.47</C>; the backend requires <C>sltp&gt;=0.1.47</C>. The backend and the site release separately; the headings below name behaviour, not a tagged build.</>,
         },
       ],
     },

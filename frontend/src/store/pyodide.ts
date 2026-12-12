@@ -22,6 +22,7 @@
 import { useSyncExternalStore } from 'react';
 
 import { call, destroyKernel, onKernelCrash, onKernelMessage } from './kernel';
+import { linkCredentials } from '../../lib/dataLink';
 
 import benchmarkSource from './strategies/benchmark.py?raw';
 import adaptiveMomentumSource from './strategies/adaptive_momentum.py?raw';
@@ -203,12 +204,16 @@ onKernelCrash((reason) => {
   setStatus({ phase: "error", detail: reason });
 });
 
-/** Runs one kernel call and hands back its JSON text. */
+/** Runs one kernel call and hands back its JSON text. Gap downloads inside
+    the worker mint their own signed links, so the current login rides along
+    with every call that may download. Best-effort: a missing login only
+    fails a download the sync did not already cover. */
 async function callWorker(
   kind: "init" | "run" | "lab-load" | "python",
   payload: Record<string, unknown>,
 ): Promise<{ text: string; wheelsCached: boolean }> {
-  const reply = await call(kind, payload, RUN_TIMEOUT_MS);
+  const creds = await linkCredentials();
+  const reply = await call(kind, { ...payload, ...creds }, RUN_TIMEOUT_MS);
   return { text: String(reply.data ?? "null"), wheelsCached: reply.wheelsCached === true };
 }
 

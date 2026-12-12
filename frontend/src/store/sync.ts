@@ -1,10 +1,11 @@
 // sync.ts — the background download sequence plus where files come from.
 //
-// Files come straight from the public bucket (data.sltp-app.com), the same
-// host sltp reads: no gate Worker sits in front of the bytes. Every request
-// is one GET for one object, with the published version in the query string
-// so R2 and the browser can cache a version immutably, and a new version is a
-// new URL.
+// Files never come straight from the bucket: every read goes through a
+// signed link the backend mints for the reader's login (lib/dataLink.ts).
+// One link is good for 60 seconds and covers full and Range reads alike,
+// and a link is reused for its key until it is close to expiring. Without a
+// login there is nothing to sign with, so a signed-out boot is told to sign
+// in instead of downloading.
 //
 // First visit: check the manifest, fetch the small head, and fetch every
 // bundle the plan holds. A plan is one of two (plan.ts): Basic keeps the newest
@@ -20,7 +21,7 @@
 // plan's bars, and loadedFiles can only ever hold plan keys (plus nothing
 // else — sidecars ride along but are never counted).
 //
-// Layout (sltp 0.1.45):
+// Layout (sltp 0.1.47):
 //   META/manifest.json
 //   MARKET_DATA/symbol_catalog.parquet      every market, one table
 //   MARKET_DATA/fx.parquet                  daily FX to USD, one column per currency
@@ -49,6 +50,7 @@ import {
   storePlan,
   type DataPlan,
 } from './plan';
+import { getDataUrl } from '../../lib/dataLink';
 import { writeWithSyncAccess } from './opfsWrite';
 import {
   deleteFile,
@@ -157,8 +159,9 @@ export function useMarketSyncStatus(): SyncStatus {
   return useSyncExternalStore(subscribeSyncStatus, getSyncStatus, getSyncStatus);
 }
 
-/** The bucket's public custom domain. R2 serves these keys directly. */
-export const DATA_BASE_URL = 'https://data.sltp-app.com';
+/** This browser's copy of the version marker's key. Read through a signed
+    link: the marker is rewritten in place, so it must never be cached. */
+export const VERSION_KEY = 'META/version.txt';
 
 /**
  * Bundles at or above this size are written through the worker's synchronous
@@ -224,11 +227,11 @@ export interface Manifest {
  */
 export async function fetchPublishedVersion(): Promise<string | null> {
   try {
-    // A unique URL every read: the marker is a few bytes and an edge that
-    // cached it must not be the reason a repaired dataset looks current.
-    const res = await fetch(`${DATA_BASE_URL}/META/version.txt?t=${Date.now()}`, {
-      cache: 'no-store',
-    });
+    // A signed link, never cached: the marker is a few bytes and an edge
+    // that held the previous copy must not be the reason a repaired dataset
+    // looks current.
+    const url = await getDataUrl(VERSION_KEY);
+    const res = await fetch(url, { cache: 'no-store' });
     if (!res.ok) return null;
     return (await res.text()).trim() || null;
   } catch {
@@ -238,15 +241,14 @@ export async function fetchPublishedVersion(): Promise<string | null> {
 
 /** The published dataset version, e.g. "2026-11-11". A few bytes. */
 export async function fetchManifest(): Promise<Manifest> {
-  // The manifest is rewritten in place, so its URL must not be cacheable: an
-  // edge holding the previous copy served a repaired dataset's manifest for
-  // hours, and every reload rebuilt a cache that overlapped itself. The
-  // unique query keeps the tiny read honest; the bundles below are versioned
-  // and stay cacheable.
-  const res = await fetch(`${DATA_BASE_URL}/${MANIFEST_KEY}?t=${Date.now()}`, {
-    cache: 'no-store',
-  });
-  if (!res.ok) throw new Error(`Manifest fetch failed (${res.status}) from ${DATA_BASE_URL}`);
+  // The manifest is rewritten in place and its link carries the proof, so
+  // the URL itself must not be cached: an edge holding the previous copy
+  // served a repaired dataset's manifest for hours, and every reload
+  // rebuilt a cache that overlapped itself. `no-store` keeps the tiny read
+  // honest; the bundles below are fetched through their own links.
+  const url = await getDataUrl(MANIFEST_KEY);
+  const res = await fetch(url, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`Manifest fetch failed (${res.status})`);
   const manifest = (await res.json()) as Manifest;
   if (!manifest?.version || !Array.isArray(manifest.files)) {
     throw new Error('Manifest had an unexpected shape');
@@ -310,15 +312,13 @@ export function horizonDue(manifest: Manifest, horizon: UpdateHorizon, today = n
 }
 
 /**
- * The URL the browser downloads one file from: the bucket key plus the
- * published version as a query string. R2 keys its cache on the whole URL,
- * so a version is immutable at the edge and in the browser while the same
- * key can be rewritten in place by the nightly job.
+ * The URL the browser downloads one file from: a signed link for the key,
+ * minted with the reader's login and reused until it is close to expiring.
+ * The signature covers the exact URL, so nothing may be appended to it.
+ * Range reads reuse the same link.
  */
 export async function resolveFileUrl(key: string): Promise<string> {
-  const version = manifestCache?.version;
-  const suffix = version ? `?v=${encodeURIComponent(version)}` : '';
-  return `${DATA_BASE_URL}/${key}${suffix}`;
+  return getDataUrl(key);
 }
 
 /**
