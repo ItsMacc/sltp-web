@@ -28,8 +28,14 @@ on:
     - cron: '30 21 * * *'
     # ...and 22:30 UTC once it is back on standard time (Nov -> Mar).
     - cron: '30 22 * * *'
-  # Lets you fire it by hand from the Actions tab (and from a phone).
+  # Lets you fire it by hand from the Actions tab (and from a phone). `force`
+  # skips the freshness gate so a repair can run on a night already current.
   workflow_dispatch:
+    inputs:
+      force:
+        description: 'Run the update even when R2 is already current (runs repairs first)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -96,6 +102,8 @@ jobs:
       # through to the update, which is where a real problem should surface.
       - name: Skip a duplicate cron when R2 is already current
         id: gate
+        # A forced manual run goes straight to the update, which repairs first.
+        if: github.event_name != 'workflow_dispatch' || inputs.force != true
         working-directory: backend
         shell: bash
         run: |

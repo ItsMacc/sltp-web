@@ -747,12 +747,36 @@ def repair_block_spans() -> int:
             size = _write(key, trimmed, entry)
             print(f"{market}: rewrote {key} ({size} bytes)", flush=True)
             changed = True
+    # A failed direct rewrite can also leave the small sidecars (catalog,
+    # actions) newer than their manifest entries. Bytes are the cheap test;
+    # only a mismatch reads the file.
+    for entry in [e for e in manifest["files"] if not e["key"].endswith(".bin")]:
+        key = entry["key"]
+        try:
+            _body, response = _s3("HEAD", key, with_headers=True)
+            size = int({str(name).lower(): value for name, value in response.items()}
+                       .get("content-length") or 0)
+        except Exception:  # noqa: BLE001 - a HEAD miss is not worth a night
+            continue
+        if not size or size == entry.get("bytes"):
+            continue
+        blob = _s3("GET", key)
+        entry["bytes"] = len(blob)
+        if key.endswith(".parquet"):
+            frame = pd.read_parquet(io.BytesIO(blob))
+            entry["rows"] = len(frame)
+            entry["row_groups"] = pq.ParquetFile(io.BytesIO(blob)).num_row_groups
+            if "Date" in frame.columns and len(frame):
+                entry["first_session"] = _code_to_date(int(frame["Date"].min()))
+                entry["last_session"] = _code_to_date(int(frame["Date"].max()))
+        print(f"restamped {key} ({entry.get('rows')} rows, {len(blob)} bytes)", flush=True)
+        changed = True
     if changed:
         version = _next_version(str(manifest.get("version", "")))
         _publish(manifest, version)
         print(f"published the repaired manifest as version {version}", flush=True)
     else:
-        print("no block ran past its manifest span; nothing written", flush=True)
+        print("no bundle stats drifted from the manifest; nothing written", flush=True)
     return 0
 
 
