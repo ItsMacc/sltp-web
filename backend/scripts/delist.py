@@ -63,6 +63,7 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
@@ -641,10 +642,14 @@ def _bundle_head(key: str) -> tuple[dict, int] | None:
         return None
     if len(blob) < 24 or blob[:8] != b"SLTPFLAT":
         return None
-    _magic, _fmt, header_len, _rows = struct.unpack("<8sIIQ", blob[:24])
+    _magic, _fmt, header_len, rows = struct.unpack("<8sIIQ", blob[:24])
     if 24 + header_len > len(blob):
         raise RuntimeError(f"{key}: header is larger than the read window")
-    return json.loads(blob[24:24 + header_len]), 24 + header_len
+    header = json.loads(blob[24:24 + header_len])
+    # The row count lives in the preamble; exposing it keeps a caller from
+    # having to read the whole object to learn it.
+    header["rows"] = int(rows)
+    return header, 24 + header_len
 
 
 def _bundle_header(key: str) -> dict | None:
@@ -891,6 +896,12 @@ def backfill(market: str, symbol: str, yahoo_symbol: str,
     so without this its chart would start on the day the rename was noticed.
     Every block whose year span the download covers is read, merged and
     rewritten; blocks outside the span are never touched.
+
+    A bundle keeps only the sessions it already owns. A closed block takes
+    rows from its block's first year through the last session its manifest
+    entry publishes, so it never grows into the tail. The tail takes only
+    rows newer than the newest closed block, never old history. That keeps
+    the archive overlap-free, which sltp requires.
     """
     import yfinance as yf
     start = "1998-01-01"
@@ -917,22 +928,56 @@ def backfill(market: str, symbol: str, yahoo_symbol: str,
         "Close": frame["Close"].to_numpy(dtype="float32"),
         "Volume": frame["Volume"].to_numpy(dtype="float32"),
     })
-    years = sorted({int(str(day)[:4]) for day in index.strftime("%Y-%m-%d")})
+    def code_of(stamp: str) -> int:
+        return int(register(np.array([stamp]))[0])
+
     manifest = _manifest()
+    tail_key = f"{ROOT}/{market}/{TAIL_NAME}"
+    block_lasts = [
+        str(entry["last_session"])
+        for entry in manifest["files"]
+        if entry["key"].startswith(f"{ROOT}/{market}/")
+        and entry["key"].endswith(".bin")
+        and entry["key"] != tail_key
+        and entry.get("last_session")
+    ]
+    block_last = max(block_lasts) if block_lasts else None
     written = 0
-    for key in [entry["key"] for entry in manifest["files"]
-                if entry["key"].startswith(f"{ROOT}/{market}/") and entry["key"].endswith(".bin")]:
-        span = key.rsplit("/", 1)[-1].replace(".bin", "")
-        if "-" in span:
-            low, high = (int(part) for part in span.split("-", 1))
-        elif span.isdigit():
-            low = high = int(span)
+    for entry in manifest["files"]:
+        key = entry["key"]
+        if not key.startswith(f"{ROOT}/{market}/") or not key.endswith(".bin"):
+            continue
+        is_tail = key == tail_key
+        if is_tail:
+            # The tail owns only the open sessions. Without a closed block
+            # there is no line to draw, so the tail is left alone.
+            if block_last is None:
+                continue
+            low_code = code_of(block_last) + 1
+            incoming = bars[bars["Date"] >= low_code]
         else:
-            low, high = min(years), max(years)
-        if high < min(years) or low > max(years):
+            last = entry.get("last_session")
+            span = key.rsplit("/", 1)[-1].replace(".bin", "")
+            if "-" in span:
+                first_year = span.split("-", 1)[0]
+            elif span.isdigit():
+                first_year = span
+            else:
+                first_year = ""
+            if first_year.isdigit():
+                low_code = code_of(f"{int(first_year):04d}-01-01")
+            elif entry.get("first_session"):
+                low_code = code_of(str(entry["first_session"]))
+            else:
+                continue
+            if not last:
+                continue
+            high_code = code_of(str(last))
+            incoming = bars[(bars["Date"] >= low_code) & (bars["Date"] <= high_code)]
+        if incoming.empty:
             continue
         block, _header = read_flat_bytes(s3("GET", key))
-        merged = (pd.concat([block[COLUMNS], bars[COLUMNS]], ignore_index=True)
+        merged = (pd.concat([block[COLUMNS], incoming[COLUMNS]], ignore_index=True)
                   .drop_duplicates(subset=["Symbol", "Date"], keep="last")
                   .sort_values(["Symbol", "Date"], kind="mergesort")
                   .reset_index(drop=True))

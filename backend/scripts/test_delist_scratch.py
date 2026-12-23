@@ -226,9 +226,12 @@ def write_scratch() -> dict:
                manifest_files)
     put_bundle(
         "INTERNATIONAL", "2018-2022.bin",
-        pd.concat([bars("GONE.NS", WEEK, 70.0), bars("KEEP.NS", WEEK, 80.0)], ignore_index=True),
+        pd.concat([bars("GONE.NS", WEEK, 70.0), bars("KEEP.NS", WEEK, 80.0),
+                   bars("KEEP.NS", ["2022-12-30"], 85.0)], ignore_index=True),
         manifest_files,
     )
+    put_bundle("INTERNATIONAL", "recent.bin", bars("KEEP.NS", TAIL_DAYS, 88.0),
+               manifest_files)
 
     # Each market's sidecar holds only its own names: a strip is scoped to one
     # market, and the US file must never be rewritten because of an Indian row.
@@ -292,13 +295,18 @@ def fake_yfinance() -> None:
     module = types.ModuleType("yfinance")
 
     def download(symbol, start=None, end=None, **kwargs):  # noqa: ANN001, ARG001
-        stamp = pd.date_range("2021-01-04", periods=5, freq="B")
+        # History inside the block's span plus bars in the open tail's span:
+        # the block must take only the first five, the tail only the other two.
+        days = ["2021-01-04", "2021-01-05", "2021-01-06", "2021-01-07",
+                "2021-01-08", *TAIL_DAYS]
+        stamp = pd.to_datetime(days)
+        count = len(days)
         return pd.DataFrame({
-            "Open": np.arange(5, dtype="float64") + 100,
-            "High": np.arange(5, dtype="float64") + 101,
-            "Low": np.arange(5, dtype="float64") + 99,
-            "Close": np.arange(5, dtype="float64") + 100.5,
-            "Volume": np.full(5, 500.0),
+            "Open": np.arange(count, dtype="float64") + 100,
+            "High": np.arange(count, dtype="float64") + 101,
+            "Low": np.arange(count, dtype="float64") + 99,
+            "Close": np.arange(count, dtype="float64") + 100.5,
+            "Volume": np.full(count, 500.0),
         }, index=stamp)
 
     module.download = download
@@ -324,6 +332,17 @@ def verify(state: dict) -> None:
               and entry["last_session"] == header["last_session"])
         check(f"{key}: header symbols match the rows",
               len(frame) == sum(header["counts"]))
+
+    for market in delist.MARKETS:
+        spans = sorted(
+            (entry["first_session"], entry["last_session"], key)
+            for key, entry in entries.items()
+            if key.startswith(f"{delist.ROOT}/{market}/") and key.endswith(".bin")
+            and entry.get("first_session") and entry.get("last_session")
+        )
+        overlaps = [f"{a[2]} / {b[2]}"
+                    for a, b in zip(spans, spans[1:]) if b[0] <= a[1]]
+        check(f"{market}: no two bundles share a session", not overlaps, str(overlaps))
 
     us_block = entries.get(key_for("US", "2018-2022.bin"))
     check("US 2018-2022 survived", us_block is not None)
@@ -450,8 +469,17 @@ def verify(state: dict) -> None:
     newco = intl_frame[intl_frame["Symbol"] == "NEWCO.NS"]
     check("replacement history landed in its block", len(newco) == 5, f"{len(newco)} rows")
     check("replacement is in the header", "NEWCO.NS" in set(intl_header["symbols"]))
+    check("the block did not grow into the tail", intl_header["last_session"] == "2022-12-30",
+          str(intl_header["last_session"]))
     check("KEEP.NS untouched by the backfill",
-          len(intl_frame[intl_frame["Symbol"] == "KEEP.NS"]) == len(WEEK))
+          len(intl_frame[intl_frame["Symbol"] == "KEEP.NS"]) == len(WEEK) + 1)
+    intl_tail, intl_tail_header = read_flat_bytes(s3("GET", key_for("INTERNATIONAL", "recent.bin")))
+    newco_tail = intl_tail[intl_tail["Symbol"] == "NEWCO.NS"]
+    check("the replacement's open-session bars went to the tail only",
+          len(newco_tail) == len(TAIL_DAYS), f"{len(newco_tail)} rows")
+    check("the tail kept its own first session",
+          intl_tail_header["first_session"] == TAIL_DAYS[0],
+          str(intl_tail_header["first_session"]))
 
     print("\n-- version --")
     marker = s3("GET", delist.VERSION_KEY).decode().strip()
@@ -464,7 +492,8 @@ def cleanup() -> None:
         delist.MANIFEST_KEY, delist.VERSION_KEY, delist.DELISTED_KEY, delist.CATALOG_KEY,
         key_for("US", "1998-2002.bin"), key_for("US", "2018-2022.bin"),
         key_for("US", "recent.bin"), key_for("US", "actions.parquet"),
-        key_for("INTERNATIONAL", "2018-2022.bin"), key_for("INTERNATIONAL", "actions.parquet"),
+        key_for("INTERNATIONAL", "2018-2022.bin"), key_for("INTERNATIONAL", "recent.bin"),
+        key_for("INTERNATIONAL", "actions.parquet"),
         *[delist.retained_key(market, name) for market in delist.MARKETS
           for name in ("1998-2002.bin", "2018-2022.bin", "recent.bin", "actions.parquet")],
     ]
@@ -540,7 +569,7 @@ def main() -> int:
 
     print("\n-- retained tree --")
     created = delist.seed_archive()
-    check("seed made one empty block per live block", created == 4, f"{created} created")
+    check("seed made one empty block per live block", created == 5, f"{created} created")
     empty, empty_header = read_flat_bytes(s3("GET", delist.retained_key("US", "1998-2002.bin")))
     check("a seeded block is a readable empty bundle",
           len(empty) == 0 and empty_header["symbols"] == [], f"{len(empty)} rows")

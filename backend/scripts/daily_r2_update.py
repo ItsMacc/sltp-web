@@ -62,7 +62,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # sibling r2.py / flat
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # app.notify
 
 from app.notify.mailer import admin_recipient, ops_failure_email
-from delist import SUSPECT_MIN_STALE_DAYS, review_and_strip, split_suspects
+from delist import (
+    SUSPECT_MIN_STALE_DAYS,
+    _bundle_header,
+    review_and_strip,
+    split_suspects,
+)
 from flat_bundle import COLUMNS, build_flat_bundle, read_flat_bytes
 from r2 import s3 as _s3
 
@@ -683,7 +688,80 @@ def repair_tails() -> int:
     return 0
 
 
+def repair_block_spans() -> int:
+    """Trim any closed block whose object runs past the sessions its entry owns.
+
+    A rename backfill rewrites blocks directly, so a bad merge can leave a
+    block carrying rows newer than the last session its manifest entry
+    publishes. Those rows are also in the tail, and sltp sees the same bar
+    twice. The entry's published span is the reference: rows past it go, the
+    object is rewritten, the entry re-stamped from the bytes written, and the
+    manifest republished under a new version.
+    """
+    manifest = _manifest()
+    changed = False
+    for market in MARKETS:
+        tail_key = _tail_key(market)
+        for entry in [e for e in manifest["files"]
+                      if e["key"].startswith(f"{ROOT}/{market}/")
+                      and e["key"].endswith(".bin")
+                      and e["key"] != tail_key
+                      and e.get("first_session")
+                      and e.get("last_session")]:
+            key = entry["key"]
+            header = _bundle_header(key)
+            if header is None or not header.get("last_session"):
+                continue
+            last = str(header["last_session"])
+            if last <= str(entry["last_session"]):
+                # No row runs past the entry's span. Its stats can still be
+                # stale after a failed direct rewrite: check rows, bytes, span.
+                try:
+                    _body, response = _s3("HEAD", key, with_headers=True)
+                    size = int({str(name).lower(): value for name, value in response.items()}
+                               .get("content-length") or 0)
+                except Exception:  # noqa: BLE001 - a HEAD miss is not worth a night
+                    size = 0
+                rows = int(header.get("rows") or 0)
+                if ((size and size != entry.get("bytes")) or rows != entry.get("rows")
+                        or str(header.get("first_session")) != str(entry.get("first_session"))):
+                    print(f"{market}: {key} entry stats did not match the object; "
+                          f"restamping ({rows} rows, {size} bytes)", flush=True)
+                    if size:
+                        entry["bytes"] = size
+                    entry["rows"] = rows
+                    entry["first_session"] = header.get("first_session")
+                    entry["last_session"] = last
+                    changed = True
+                continue
+            frame, _ = _read(key)
+            cutoff = int(register(np.array([str(entry["last_session"])]))[0])
+            trimmed = frame[frame["Date"] <= cutoff].reset_index(drop=True)
+            if trimmed.empty:
+                print(f"{market}: {key} runs to {last} but held no "
+                      f"row through {entry['last_session']}; left alone", flush=True)
+                continue
+            print(f"{market}: {key} runs to {last} past its published "
+                  f"{entry['last_session']}; trimming {len(frame) - len(trimmed)} rows",
+                  flush=True)
+            size = _write(key, trimmed, entry)
+            print(f"{market}: rewrote {key} ({size} bytes)", flush=True)
+            changed = True
+    if changed:
+        version = _next_version(str(manifest.get("version", "")))
+        _publish(manifest, version)
+        print(f"published the repaired manifest as version {version}", flush=True)
+    else:
+        print("no block ran past its manifest span; nothing written", flush=True)
+    return 0
+
+
 def main() -> int:
+    # A block must never hold sessions its manifest entry does not publish:
+    # those sessions also live in the tail, and the publish guard refuses the
+    # overlap. Repair any such block before tonight's update reads the spans.
+    repair_block_spans()
+
     # January's chore first, so the night's bars land in a tail that holds only
     # the new year. A failure here must not cost the night's data: the update
     # still runs and the error is raised at the end, which mails the operator.
@@ -783,6 +861,12 @@ if __name__ == "__main__":
     if "--repair-tails" in sys.argv:
         try:
             sys.exit(repair_tails())
+        except Exception:
+            _alert_admin()
+            raise
+    if "--repair-blocks" in sys.argv:
+        try:
+            sys.exit(repair_block_spans())
         except Exception:
             _alert_admin()
             raise
